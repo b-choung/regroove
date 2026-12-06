@@ -23,6 +23,7 @@ import {
   type AutoParseMethod,
   type ParsedField,
   type ParsedJobPosting,
+  type ParseDiagnostics,
   type ParseFailureReason,
   type ParseOutcome,
   type ParseStrategy,
@@ -100,6 +101,13 @@ export async function parseJobPosting(
       reason: "fetch_failed",
       durationMs: elapsed(),
       result: manualResult(url, source, warnings),
+      // 1단계에 도달조차 못 했다. 빈손인 것과 "안 해봤다"를 구분할 필요는 없어
+      // 전 필드 미충족으로 남긴다.
+      diagnostics: {
+        metadataMethod: null,
+        missingAfterMetadata: [...PARSED_FIELDS],
+        llmFilled: [],
+      },
     };
   }
 
@@ -116,11 +124,16 @@ export async function parseJobPosting(
     deadline: toIsoDate(metadata.deadline),
     requiredSkills: metadata.requiredSkills,
   };
-  let method: AutoParseMethod | null = metadata.strategy;
+  // 1단계 결과를 따로 붙들어 둔다. method는 2단계에서 덮일 수 있다.
+  const metadataMethod = metadata.strategy;
+  const missingAfterMetadata = missingFields(fields);
+  let llmFilled: ParsedField[] = [];
+
+  let method: AutoParseMethod | null = metadataMethod;
   // 2단계를 못 쓰거나 실패한 사유. 끝까지 아무것도 못 채웠을 때만 쓰인다.
   let failure: ParseFailureReason | null = null;
 
-  if (missingFields(fields).length > 0) {
+  if (missingAfterMetadata.length > 0) {
     if (!deps.isClaudeConfigured()) {
       warnings.push(
         "ANTHROPIC_API_KEY가 없어 본문 자동 추출을 건너뛰었습니다.",
@@ -134,7 +147,16 @@ export async function parseJobPosting(
 
       if (extracted) {
         fields = fillGaps(fields, extracted);
-        method = "llm";
+
+        // 응답이 왔다고 llm이 아니라, 실제로 채웠을 때만 llm이다.
+        // 예전에는 전 필드 null인 빈 응답도 승격시켜서, 1단계가 다 해낸 공고까지
+        // llm으로 찍혔다. 그래서 'og'가 "OG로 충분했다"가 아니라 "Claude 호출이
+        // 실패했다"를 뜻하는 뒤집힌 라벨이 됐다.
+        const stillMissing = missingFields(fields);
+        llmFilled = missingAfterMetadata.filter(
+          (field) => !stillMissing.includes(field),
+        );
+        if (llmFilled.length > 0) method = "llm";
       } else {
         warnings.push(
           "본문 자동 추출에 실패했습니다. 남은 항목은 직접 입력해주세요.",
@@ -145,6 +167,11 @@ export async function parseJobPosting(
   }
 
   const missing = missingFields(fields);
+  const diagnostics: ParseDiagnostics = {
+    metadataMethod,
+    missingAfterMetadata,
+    llmFilled,
+  };
 
   if (metadata.text.length > RAW_CONTENT_LIMIT) {
     warnings.push("공고 원문이 길어 앞부분만 저장합니다.");
@@ -176,10 +203,11 @@ export async function parseJobPosting(
       reason: failure ?? "llm_empty",
       durationMs,
       result,
+      diagnostics,
     };
   }
 
-  return { kind: "filled", method, durationMs, result };
+  return { kind: "filled", method, durationMs, result, diagnostics };
 }
 
 /** 빈 필드만 덮어쓴다. 1단계에서 얻은 값이 LLM 추측보다 신뢰도가 높다. */

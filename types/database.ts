@@ -34,6 +34,9 @@ export type ParseFailureReasonRow =
 /** parse_attempts.method. 수동 입력이 두 갈래로 갈리기 전 단계라 'manual' 하나다. */
 export type ParseAttemptMethodRow = "jsonld" | "og" | "llm" | "manual";
 
+/** 1단계(JSON-LD/OG) 결과. LLM 단계가 없는 값이다. */
+export type MetadataMethodRow = "jsonld" | "og";
+
 /**
  * Row 타입은 interface가 아니라 type alias로 선언한다.
  * TypeScript는 interface에 암시적 인덱스 시그니처를 부여하지 않아서,
@@ -68,6 +71,12 @@ export type ParseAttemptRow = {
   method: ParseAttemptMethodRow;
   duration_ms: number;
   failed_reason: ParseFailureReasonRow | null;
+  /** 1단계가 해낸 것. method가 'llm'으로 덮여도 여기엔 남는다. */
+  metadata_method: MetadataMethodRow | null;
+  /** 1단계가 남긴 빈 필드 = 2단계를 부른 이유. */
+  missing_after_metadata: string[] | null;
+  /** 2단계가 채운 필드. 빈 배열 = 소득 없음, null = 진단 컬럼 추가 이전 행. */
+  llm_filled: string[] | null;
   created_at: string;
 };
 

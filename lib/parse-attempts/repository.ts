@@ -36,6 +36,9 @@ export async function recordParseAttempt(
       method: outcome.kind === "filled" ? outcome.method : "manual",
       duration_ms: outcome.durationMs,
       failed_reason: outcome.kind === "failed" ? outcome.reason : null,
+      metadata_method: outcome.diagnostics.metadataMethod,
+      missing_after_metadata: outcome.diagnostics.missingAfterMetadata,
+      llm_filled: outcome.diagnostics.llmFilled,
     })
     .select("id")
     .single();

@@ -79,6 +79,14 @@ ParseAttempt (저장 여부와 무관한 파싱 시도 기록)
 
 `parse_method`는 Postgres enum이 아니라 `text` + `CHECK`입니다. 사이트별 파서를 1단계 앞에 추가할 때마다 값이 늘어날 컬럼인데, enum은 `ALTER TYPE ... ADD VALUE`로 추가한 값을 같은 트랜잭션에서 쓸 수 없어 마이그레이션을 둘로 쪼개야 하고 값 삭제·개명 DDL도 없습니다.
 
+### 라벨 정의 변경: 2026-12-06
+
+처음에는 `llm`이 "2단계를 거쳤다"는 뜻이었습니다. 그런데 OG 경로는 `deadline`과 `requiredSkills`를 규격상 채울 수 없어 **항상** 2단계로 내려가고, 2단계는 응답이 오기만 하면 라벨이 올라갔습니다. 그래서 거의 모든 공고가 `llm`이 되고, `og`는 "OG로 충분했다"가 아니라 "Claude 호출이 실패했다"를 뜻하는 뒤집힌 라벨이 돼 있었습니다.
+
+2026-12-06부터 `llm`은 **2단계가 실제로 필드를 채웠을 때만** 붙습니다. 그 이전 행은 어느 쪽이었는지 복원할 기록이 없어 재계산하지 않고 그대로 뒀습니다. 의미가 다른 값이 섞이므로 **아래 집계는 모두 그 날짜 이후만 봅니다.**
+
+왜 그 단계로 판정됐는지는 `parse_attempts`의 세 컬럼에 남습니다 — `metadata_method`(1단계가 해낸 것), `missing_after_metadata`(2단계를 부른 이유), `llm_filled`(2단계가 실제로 채운 것). 이 컬럼들은 그날 이후 행에만 있으므로, `parse_attempts` 쿼리는 날짜 대신 `missing_after_metadata is not null`로 거릅니다. 날짜를 손으로 맞출 필요가 없어 더 정확합니다.
+
 **단계별 건수와 비율**
 
 ```sql
@@ -87,6 +95,7 @@ select
   count(*)                          as postings,
   round(100.0 * count(*) / sum(count(*)) over (), 1) as pct
 from public.job_postings
+where created_at >= date '2026-12-06'
 group by 1
 order by postings desc;
 ```
@@ -100,11 +109,12 @@ select
   count(*)                          as postings,
   round(avg(parse_duration_ms))     as avg_ms
 from public.job_postings
+where created_at >= date '2026-12-06'
 group by source, parse_method
 order by source, postings desc;
 ```
 
-`(미측정)`은 이 기능 이전에 저장된 공고입니다. 어느 단계였는지 기록이 없어 추정으로 채우지 않고 null로 뒀습니다. `avg_ms`는 `parse_duration_ms`가 null인 `manual_direct`를 자동으로 제외합니다.
+`(미측정)`은 측정 기능 이전에 저장된 공고입니다. 어느 단계였는지 기록이 없어 추정으로 채우지 않고 null로 뒀습니다. `avg_ms`는 `parse_duration_ms`가 null인 `manual_direct`를 자동으로 제외합니다.
 
 공고로 저장되지 않은 시도 — 파싱이 너무 안 돼서 포기한 경우 — 는 `job_postings`에 남지 않습니다. 그게 가장 알고 싶은 실패라서 `parse_attempts`에 따로 쌓습니다.
 
@@ -115,9 +125,79 @@ select
   count(*)                      as attempts,
   round(avg(duration_ms))       as avg_ms
 from public.parse_attempts
+where missing_after_metadata is not null
 group by method, failed_reason
 order by attempts desc;
 ```
+
+### LLM 단계가 값을 하고 있는가
+
+아래 세 쿼리는 2단계를 **실제로 호출한** 시도만 봅니다. 페이지를 못 가져왔거나(`fetch_failed`) API 키가 없어 건너뛴(`llm_not_configured`) 시도는 호출 자체가 없었으므로 분모에서 뺍니다. 호출은 했는데 실패한 `llm_failed`는 "물어봤지만 못 받았다"이므로 포함합니다.
+
+**① 불렀는데 아무것도 못 채운 비율**
+
+```sql
+with llm_calls as (
+  select *
+  from public.parse_attempts
+  where missing_after_metadata is not null
+    and cardinality(missing_after_metadata) > 0
+    and failed_reason is distinct from 'fetch_failed'
+    and failed_reason is distinct from 'llm_not_configured'
+)
+select
+  count(*)                                            as calls,
+  count(*) filter (where cardinality(llm_filled) = 0) as filled_nothing,
+  round(
+    100.0 * count(*) filter (where cardinality(llm_filled) = 0) / count(*), 1
+  ) as pct
+from llm_calls;
+```
+
+이 비율이 높으면 LLM 호출이 비용과 지연만 쓰고 있다는 뜻입니다.
+
+**② 필드별로 채운 비율**
+
+분모는 "1단계가 못 채워서 LLM에게 물어본 횟수", 분자는 "LLM이 실제로 채운 횟수"입니다. 필드마다 물어본 횟수가 다르므로 전체 건수로 나누면 안 됩니다.
+
+```sql
+with llm_calls as (
+  select *
+  from public.parse_attempts
+  where missing_after_metadata is not null
+    and cardinality(missing_after_metadata) > 0
+    and failed_reason is distinct from 'fetch_failed'
+    and failed_reason is distinct from 'llm_not_configured'
+)
+select
+  field,
+  count(*)                                        as asked,
+  count(*) filter (where field = any(llm_filled)) as filled,
+  round(
+    100.0 * count(*) filter (where field = any(llm_filled)) / count(*), 1
+  ) as pct
+from llm_calls, lateral unnest(missing_after_metadata) as field
+group by field
+order by pct;
+```
+
+`deadline`이 낮게 나오는 건 정상일 수 있습니다 — 상시채용 공고에는 찾을 날짜가 아예 없습니다. `requiredSkills`가 낮으면 프롬프트를 손볼 신호입니다.
+
+**③ 사이트별 1단계 결과 분포**
+
+```sql
+select
+  source,
+  coalesce(metadata_method, '(없음)') as metadata_method,
+  count(*)                            as attempts,
+  round(100.0 * count(*) / sum(count(*)) over (partition by source), 1) as pct
+from public.parse_attempts
+where missing_after_metadata is not null
+group by source, metadata_method
+order by source, attempts desc;
+```
+
+`(없음)`은 JSON-LD도 OG도 못 찾은 페이지입니다. 특정 사이트만 `(없음)`에 몰려 있으면 그 사이트용 전용 파서를 1단계 앞에 붙일 후보입니다.
 
 ## 주요 설계 결정
 

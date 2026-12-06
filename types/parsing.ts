@@ -21,7 +21,10 @@ export const parseRequestSchema = z.object({
  * 사이트별 파서를 1단계 앞에 추가하면 여기 맨 앞에 값을 넣는다.
  * DB 제약(`parse_method`)도 같이 넓혀야 한다.
  */
-export const AUTO_PARSE_METHODS = ["jsonld", "og", "llm"] as const;
+export const METADATA_METHODS = ["jsonld", "og"] as const;
+export type MetadataMethod = (typeof METADATA_METHODS)[number];
+
+export const AUTO_PARSE_METHODS = [...METADATA_METHODS, "llm"] as const;
 export type AutoParseMethod = (typeof AUTO_PARSE_METHODS)[number];
 
 /**
@@ -112,13 +115,30 @@ export type ParseOutcome =
       method: AutoParseMethod;
       durationMs: number;
       result: ParsedJobPosting;
+      diagnostics: ParseDiagnostics;
     }
   | {
       kind: "failed";
       reason: ParseFailureReason;
       durationMs: number;
       result: ParsedJobPosting;
+      diagnostics: ParseDiagnostics;
     };
+
+/**
+ * 왜 그 단계로 판정됐는지 보기 위한 기록.
+ *
+ * parse_method만으로는 원인을 못 본다. 1단계 결과가 method에 덮여 사라지고,
+ * "2단계를 왜 불렀는지"와 "불러서 뭘 얻었는지"가 남지 않기 때문이다.
+ */
+export interface ParseDiagnostics {
+  /** 1단계가 해낸 것. 2단계로 내려가도 보존한다. */
+  metadataMethod: MetadataMethod | null;
+  /** 1단계 후에도 비어 있던 필드 = 2단계를 부른 이유. */
+  missingAfterMetadata: ParsedField[];
+  /** 2단계가 실제로 채운 필드. 빈 배열이면 불렀는데 소득이 없었다는 뜻이다. */
+  llmFilled: ParsedField[];
+}
 
 /** POST /api/parse 응답. parseId는 저장 요청이 측정값을 되찾는 열쇠다. */
 export interface ParseResponse {
