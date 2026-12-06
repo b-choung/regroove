@@ -20,8 +20,11 @@ import { detectSource } from "@/lib/parsing/source";
 import { RAW_CONTENT_MAX } from "@/types/job-posting";
 import {
   PARSED_FIELDS,
+  type AutoParseMethod,
   type ParsedField,
   type ParsedJobPosting,
+  type ParseFailureReason,
+  type ParseOutcome,
   type ParseStrategy,
 } from "@/types/parsing";
 
@@ -58,6 +61,11 @@ export interface ParseDeps {
     known: KnownFields;
   }) => Promise<ClaudeExtraction | null>;
   isClaudeConfigured: () => boolean;
+  /**
+   * 소요 시간 측정용 시계. 주입해 두지 않으면 테스트에서 durationMs를 검증할
+   * 방법이 없다. (서버에서만 도는 함수이므로 측정 자체는 늘 서버 시계다)
+   */
+  now: () => number;
 }
 
 const defaultDeps: ParseDeps = {
@@ -65,14 +73,17 @@ const defaultDeps: ParseDeps = {
   extractMetadata: defaultExtractMetadata,
   extractWithClaude: defaultExtractWithClaude,
   isClaudeConfigured: defaultIsClaudeConfigured,
+  now: Date.now,
 };
 
 export async function parseJobPosting(
   url: string,
   deps: ParseDeps = defaultDeps,
-): Promise<ParsedJobPosting> {
+): Promise<ParseOutcome> {
+  const startedAt = deps.now();
   const source = detectSource(url);
   const warnings: string[] = [];
+  const elapsed = () => deps.now() - startedAt;
 
   let page: FetchedPage;
   try {
@@ -84,7 +95,12 @@ export async function parseJobPosting(
         ? error.message
         : "페이지를 가져오지 못했습니다.",
     );
-    return manualResult(url, source, warnings);
+    return {
+      kind: "failed",
+      reason: "fetch_failed",
+      durationMs: elapsed(),
+      result: manualResult(url, source, warnings),
+    };
   }
 
   if (page.truncated) {
@@ -100,13 +116,16 @@ export async function parseJobPosting(
     deadline: toIsoDate(metadata.deadline),
     requiredSkills: metadata.requiredSkills,
   };
-  let strategy: ParseStrategy = metadata.strategy ?? "manual";
+  let method: AutoParseMethod | null = metadata.strategy;
+  // 2단계를 못 쓰거나 실패한 사유. 끝까지 아무것도 못 채웠을 때만 쓰인다.
+  let failure: ParseFailureReason | null = null;
 
   if (missingFields(fields).length > 0) {
     if (!deps.isClaudeConfigured()) {
       warnings.push(
         "ANTHROPIC_API_KEY가 없어 본문 자동 추출을 건너뛰었습니다.",
       );
+      failure = "llm_not_configured";
     } else {
       const extracted = await deps.extractWithClaude({
         text: metadata.text,
@@ -115,11 +134,12 @@ export async function parseJobPosting(
 
       if (extracted) {
         fields = fillGaps(fields, extracted);
-        strategy = "llm";
+        method = "llm";
       } else {
         warnings.push(
           "본문 자동 추출에 실패했습니다. 남은 항목은 직접 입력해주세요.",
         );
+        failure = "llm_failed";
       }
     }
   }
@@ -130,17 +150,36 @@ export async function parseJobPosting(
     warnings.push("공고 원문이 길어 앞부분만 저장합니다.");
   }
 
-  return {
+  // 한 필드도 못 채웠으면 어느 단계를 거쳤든 결과적으로 3단계(수동 입력)다.
+  const filledNothing = missing.length === PARSED_FIELDS.length;
+  const strategy: ParseStrategy =
+    filledNothing || method === null ? "manual" : method;
+
+  const result: ParsedJobPosting = {
     url: page.finalUrl,
     source,
     ...fields,
     // 파싱이 다 실패해도 본문은 저장해 둔다. 나중에 페이지가 내려가거나
     // 스킬을 다시 추출할 때 다시 긁지 않아도 된다.
     rawContent: metadata.text.slice(0, RAW_CONTENT_LIMIT) || null,
-    strategy: missing.length === PARSED_FIELDS.length ? "manual" : strategy,
+    strategy,
     missing,
     warnings,
   };
+
+  const durationMs = elapsed();
+
+  if (strategy === "manual" || method === null) {
+    return {
+      kind: "failed",
+      // 2단계까지 멀쩡히 돌았는데 빈손이면 "모델이 못 찾은" 경우다.
+      reason: failure ?? "llm_empty",
+      durationMs,
+      result,
+    };
+  }
+
+  return { kind: "filled", method, durationMs, result };
 }
 
 /** 빈 필드만 덮어쓴다. 1단계에서 얻은 값이 LLM 추측보다 신뢰도가 높다. */

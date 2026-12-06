@@ -13,13 +13,57 @@ export const parseRequestSchema = z.object({
 });
 
 /**
- * 어느 단계까지 내려가서 값을 채웠는지.
- * - jsonld/og: 페이지 메타데이터만으로 해결
+ * 자동으로 값을 채워낸 단계. 폴백 체인의 순서와 같다.
+ * - jsonld: schema.org JobPosting 구조체 (마감일·기술스택까지 한 번에 나오는 유일한 경로)
+ * - og: OG 메타태그 (대개 제목만 나와 llm으로 내려간다)
  * - llm: 메타데이터가 부족해 Claude로 본문에서 추출
- * - manual: 자동 추출 실패, 사용자 입력 필요
+ *
+ * 사이트별 파서를 1단계 앞에 추가하면 여기 맨 앞에 값을 넣는다.
+ * DB 제약(`parse_method`)도 같이 넓혀야 한다.
  */
-export const PARSE_STRATEGIES = ["jsonld", "og", "llm", "manual"] as const;
+export const AUTO_PARSE_METHODS = ["jsonld", "og", "llm"] as const;
+export type AutoParseMethod = (typeof AUTO_PARSE_METHODS)[number];
+
+/**
+ * 어느 단계까지 내려갔는지. manual은 "자동 추출 실패, 사용자 입력 필요"다.
+ * 화면(ParseNotice)이 쓰는 어휘라 자동 단계 목록에서 파생시켜 둘이 갈라지지 않게 한다.
+ */
+export const PARSE_STRATEGIES = [...AUTO_PARSE_METHODS, "manual"] as const;
 export type ParseStrategy = (typeof PARSE_STRATEGIES)[number];
+
+/**
+ * DB에 기록하는 단계. 자동 단계 + 수동 입력 두 갈래다.
+ * - manual_after_fail: URL 파싱을 시도했지만 실패해서 직접 입력
+ * - manual_direct: 처음부터 URL 없이 직접 입력
+ *
+ * 수동 둘은 파싱 시점이 아니라 저장 시점에야 갈린다. 그래서 파싱 체인은
+ * ParseStrategy("manual")까지만 알고, 어느 쪽인지는 서버가 저장할 때 정한다.
+ */
+export const PARSE_METHODS = [
+  ...AUTO_PARSE_METHODS,
+  "manual_after_fail",
+  "manual_direct",
+] as const;
+export type ParseMethod = (typeof PARSE_METHODS)[number];
+
+/**
+ * 자동 추출이 끝까지 실패한 사유.
+ *
+ * Claude 호출 실패를 더 쪼개지 않은 이유: extract-with-claude가 구조화 출력
+ * (zodOutputFormat)을 쓰기 때문에 API 에러·정책 거절·빈 응답이 전부 null 하나로
+ * 합쳐져 돌아온다. 구분하려면 그쪽 반환 타입부터 바꿔야 한다.
+ */
+export const PARSE_FAILURE_REASONS = [
+  /** 페이지를 가져오지 못함 (차단·타임아웃·비HTML) */
+  "fetch_failed",
+  /** ANTHROPIC_API_KEY가 없어 2단계를 건너뜀 */
+  "llm_not_configured",
+  /** Claude 호출이 실패하거나 거절됨 */
+  "llm_failed",
+  /** Claude는 응답했지만 필드가 전부 빈 채로 남음 */
+  "llm_empty",
+] as const;
+export type ParseFailureReason = (typeof PARSE_FAILURE_REASONS)[number];
 
 /** 자동으로 채우려는 필드. missing 목록에 그대로 쓰인다. */
 export const PARSED_FIELDS = [
@@ -52,4 +96,37 @@ export interface ParsedJobPosting {
   missing: ParsedField[];
   /** 사용자에게 보여줄 안내 (페이지 차단, 본문 잘림, LLM 미설정 등) */
   warnings: string[];
+}
+
+/**
+ * 파싱 한 번의 결과 + 측정값. (서버 전용 — 클라이언트에는 result만 내려간다)
+ *
+ * 성공/실패를 판별 유니온으로 나눈 이유: 성공에는 "어느 단계"가, 실패에는
+ * "무슨 사유"가 반드시 있고 서로 배타적이다. 한 객체에 method와 reason을 둘 다
+ * nullable로 담으면 (method=null, reason=null)이나 (method='og', reason='fetch_failed')
+ * 같은 불가능한 조합을 타입이 허용하게 된다.
+ */
+export type ParseOutcome =
+  | {
+      kind: "filled";
+      method: AutoParseMethod;
+      durationMs: number;
+      result: ParsedJobPosting;
+    }
+  | {
+      kind: "failed";
+      reason: ParseFailureReason;
+      durationMs: number;
+      result: ParsedJobPosting;
+    };
+
+/** POST /api/parse 응답. parseId는 저장 요청이 측정값을 되찾는 열쇠다. */
+export interface ParseResponse {
+  parsed: ParsedJobPosting;
+  /**
+   * 측정 기록(parse_attempts)의 id.
+   * 기록에 실패해도 파싱 자체는 성공이므로 null일 수 있다 — 측정은 부가 기능이지
+   * 사용자가 공고를 저장하지 못할 이유가 아니다.
+   */
+  parseId: string | null;
 }

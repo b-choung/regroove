@@ -3,6 +3,7 @@ import type {
   NoteRow,
   UserSkillProfileRow,
 } from "@/types/database";
+import type { ParseTelemetry } from "@/lib/job-postings/parse-telemetry";
 import type {
   JobPosting,
   JobPostingInput,
@@ -25,16 +26,26 @@ export function toJobPosting(row: JobPostingRow): JobPosting {
     source: row.source,
     rawContent: row.raw_content,
     position: row.position,
+    parseMethod: row.parse_method,
+    parseDurationMs: row.parse_duration_ms,
+    parseFailedReason: row.parse_failed_reason,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-/** 도메인 입력 → DB insert payload */
+/**
+ * 도메인 입력 → DB insert payload.
+ *
+ * 측정값(telemetry)은 input과 분리해서 받는다. input은 클라이언트가 보낸 폼
+ * 내용이고 telemetry는 서버가 parse_attempts에서 읽어온 값이라, 한 객체로
+ * 합쳐두면 "어디까지가 클라이언트 말인지"가 호출부에서 안 보인다.
+ */
 export function toJobPostingInsert(
   input: JobPostingInput,
   userId: string,
   position: number,
+  telemetry: ParseTelemetry,
 ): Omit<JobPostingRow, "id" | "created_at" | "updated_at"> {
   return {
     user_id: userId,
@@ -47,6 +58,9 @@ export function toJobPostingInsert(
     source: input.source,
     raw_content: input.rawContent,
     position,
+    parse_method: telemetry.method,
+    parse_duration_ms: telemetry.durationMs,
+    parse_failed_reason: telemetry.failedReason,
   };
 }
 
