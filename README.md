@@ -44,9 +44,12 @@ JobPosting
 - source: enum (saramin, wanted, jobplanet, manual)
 - rawContent: text (파싱 실패 대비 원본 저장)
 - position: double precision (칸반 컬럼 내 순서)
+- parseMethod: jsonld | og | llm | manual_after_fail | manual_direct
+- parseDurationMs, parseFailedReason (측정용. 아래 "측정" 참고)
 
 Note (JobPosting에 종속: content, createdAt)
 UserSkillProfile (skills, experienceYears)
+ParseAttempt (저장 여부와 무관한 파싱 시도 기록)
 ```
 
 `position`을 정수가 아니라 실수로 둔 이유: 드래그로 카드를 옮길 때 이웃 두 카드의 중간값을 넣으면 카드 한 장만 UPDATE하면 되고, 컬럼 전체의 순서를 다시 쓸 필요가 없습니다. 모든 테이블은 RLS로 `auth.uid() = user_id`인 행만 접근할 수 있습니다.
@@ -67,6 +70,54 @@ UserSkillProfile (skills, experienceYears)
 에러는 `{ error: { code, message, fields? } }`로 통일하고, 클라이언트는 HTTP status 대신 `code`로 분기합니다.
 
 **동시 편집 충돌**: PATCH에 `expectedUpdatedAt`을 함께 보내면 서버가 `updated_at`이 일치하는 행만 수정합니다. 갱신된 행이 0개면 그 사이 누군가 먼저 고친 것이므로 409와 서버의 최신 데이터를 함께 돌려주고, 클라이언트는 그 값으로 캐시를 덮어씁니다.
+
+## 측정
+
+파싱 폴백은 단계가 네 개라 "자동 입력이 쓸 만한가"를 체감으로 판단하기 어렵습니다. 어느 단계에서 끝났고 얼마나 걸렸는지를 공고마다 기록해 둡니다.
+
+측정값은 전부 서버가 잽니다. 파싱(`POST /api/parse`)과 저장(`POST /api/job-postings`)이 서로 다른 요청이라 그 사이를 클라이언트가 값으로 나르면 서버가 클라이언트가 보낸 숫자를 그대로 믿게 되므로, 값은 `parse_attempts`에 적어두고 클라이언트에는 그 행의 id만 내려보냅니다. 저장할 때 id로 되찾고, 폼에서 URL을 갈아끼웠으면 그 측정값은 버립니다.
+
+`parse_method`는 Postgres enum이 아니라 `text` + `CHECK`입니다. 사이트별 파서를 1단계 앞에 추가할 때마다 값이 늘어날 컬럼인데, enum은 `ALTER TYPE ... ADD VALUE`로 추가한 값을 같은 트랜잭션에서 쓸 수 없어 마이그레이션을 둘로 쪼개야 하고 값 삭제·개명 DDL도 없습니다.
+
+**단계별 건수와 비율**
+
+```sql
+select
+  coalesce(parse_method, '(미측정)') as method,
+  count(*)                          as postings,
+  round(100.0 * count(*) / sum(count(*)) over (), 1) as pct
+from public.job_postings
+group by 1
+order by postings desc;
+```
+
+**사이트별 × 단계별 건수와 평균 소요 시간**
+
+```sql
+select
+  source,
+  coalesce(parse_method, '(미측정)') as method,
+  count(*)                          as postings,
+  round(avg(parse_duration_ms))     as avg_ms
+from public.job_postings
+group by source, parse_method
+order by source, postings desc;
+```
+
+`(미측정)`은 이 기능 이전에 저장된 공고입니다. 어느 단계였는지 기록이 없어 추정으로 채우지 않고 null로 뒀습니다. `avg_ms`는 `parse_duration_ms`가 null인 `manual_direct`를 자동으로 제외합니다.
+
+공고로 저장되지 않은 시도 — 파싱이 너무 안 돼서 포기한 경우 — 는 `job_postings`에 남지 않습니다. 그게 가장 알고 싶은 실패라서 `parse_attempts`에 따로 쌓습니다.
+
+```sql
+select
+  method,
+  failed_reason,
+  count(*)                      as attempts,
+  round(avg(duration_ms))       as avg_ms
+from public.parse_attempts
+group by method, failed_reason
+order by attempts desc;
+```
 
 ## 주요 설계 결정
 

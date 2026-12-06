@@ -18,9 +18,10 @@ Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)
 
 ## 파싱 폴백 (순서 변경 금지)
 
-1. OG 메타태그 → 2. Claude API로 HTML→JSON 추출 → 3. 수동 입력
+1. JSON-LD(schema.org JobPosting) → 2. OG 메타태그 → 3. Claude API로 HTML→JSON 추출 → 4. 수동 입력
 
 - 사이트별 파서 추가 시 1단계 앞에 우선 시도로 확장
+- 단계를 늘리면 `PARSE_METHODS`(`types/parsing.ts`)와 `parse_method` CHECK 제약도 함께 넓힐 것
 
 ## 상태 동기화
 
@@ -32,9 +33,12 @@ Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)
 ```
 JobPosting: id, url, company, title, deadline, requiredSkills[],
   status(interested|applying|applied|document_passed|interview|result),
-  source(saramin|wanted|jobplanet|manual), rawContent, createdAt, updatedAt
+  source(saramin|wanted|jobplanet|manual), rawContent, createdAt, updatedAt,
+  parseMethod(jsonld|og|llm|manual_after_fail|manual_direct),
+  parseDurationMs, parseFailedReason
 Note: id, jobPostingId, content, createdAt
 UserSkillProfile: skills[], experienceYears
+ParseAttempt: id, userId, url, source, method, durationMs, failedReason, createdAt
 ```
 
 스키마 변경 시 `supabase/migrations/`에 마이그레이션 파일 동반
