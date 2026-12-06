@@ -20,6 +20,21 @@ export type JobStatusRow =
 export type JobSourceRow = "saramin" | "wanted" | "jobplanet" | "manual";
 
 /**
+ * 파싱 측정 컬럼은 Postgres enum이 아니라 text + check 제약이다.
+ * (이유는 `supabase/migrations/0002_parse_telemetry.sql` 주석 참고)
+ * 그래서 `Database["public"]["Enums"]`에는 나타나지 않고, 여기서 리터럴 유니온으로만
+ * 좁힌다. DB가 거부하는 값을 타입이 먼저 막아주는 건 동일하다.
+ */
+export type ParseMethodRow =
+  "jsonld" | "og" | "llm" | "manual_after_fail" | "manual_direct";
+
+export type ParseFailureReasonRow =
+  "fetch_failed" | "llm_not_configured" | "llm_failed" | "llm_empty";
+
+/** parse_attempts.method. 수동 입력이 두 갈래로 갈리기 전 단계라 'manual' 하나다. */
+export type ParseAttemptMethodRow = "jsonld" | "og" | "llm" | "manual";
+
+/**
  * Row 타입은 interface가 아니라 type alias로 선언한다.
  * TypeScript는 interface에 암시적 인덱스 시그니처를 부여하지 않아서,
  * supabase-js의 `Record<string, unknown>` 제약을 만족하지 못한다.
@@ -37,8 +52,23 @@ export type JobPostingRow = {
   source: JobSourceRow;
   raw_content: string | null;
   position: number;
+  /** 이 기능 이전에 저장된 행은 null(미측정)이다. */
+  parse_method: ParseMethodRow | null;
+  parse_duration_ms: number | null;
+  parse_failed_reason: ParseFailureReasonRow | null;
   created_at: string;
   updated_at: string;
+};
+
+export type ParseAttemptRow = {
+  id: string;
+  user_id: string;
+  url: string;
+  source: JobSourceRow;
+  method: ParseAttemptMethodRow;
+  duration_ms: number;
+  failed_reason: ParseFailureReasonRow | null;
+  created_at: string;
 };
 
 export type NoteRow = {
@@ -67,6 +97,13 @@ export interface Database {
         Insert: Omit<JobPostingRow, "id" | "created_at" | "updated_at"> &
           Partial<Pick<JobPostingRow, "id" | "created_at" | "updated_at">>;
         Update: Partial<JobPostingRow>;
+        Relationships: [];
+      };
+      parse_attempts: {
+        Row: ParseAttemptRow;
+        Insert: Omit<ParseAttemptRow, "id" | "created_at"> &
+          Partial<Pick<ParseAttemptRow, "id" | "created_at">>;
+        Update: Partial<ParseAttemptRow>;
         Relationships: [];
       };
       notes: {
