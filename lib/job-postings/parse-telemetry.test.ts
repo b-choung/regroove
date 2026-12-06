@@ -20,6 +20,9 @@ function attempt(overrides: Partial<ParseAttemptRow> = {}): ParseAttemptRow {
     method: "og",
     duration_ms: 1_500,
     failed_reason: null,
+    metadata_method: "og",
+    missing_after_metadata: ["deadline", "requiredSkills"],
+    llm_filled: [],
     created_at: "2026-12-06T00:00:00.000Z",
     ...overrides,
   };

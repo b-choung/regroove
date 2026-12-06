@@ -286,6 +286,116 @@ describe("parseJobPosting", () => {
     });
   });
 
+  describe("단계 라벨", () => {
+    /** 1단계가 제목만 건진 상태. OG 경로가 실제로 돌려주는 모양이다. */
+    const ogTitleOnly = {
+      ...completeMetadata,
+      company: null,
+      deadline: null,
+      requiredSkills: [],
+      strategy: "og" as const,
+    };
+
+    it("LLM이 응답해도 채운 게 없으면 1단계 라벨을 유지한다", async () => {
+      // 예전에는 응답만 오면 llm으로 승격돼서, 1단계가 다 해낸 공고까지
+      // llm으로 찍히고 'og'는 Claude 장애일 때만 나타났다.
+      const outcome = await parseJobPosting(
+        page.finalUrl,
+        deps({
+          extractMetadata: () => ogTitleOnly,
+          extractWithClaude: async () => ({
+            title: null,
+            company: null,
+            deadline: null,
+            requiredSkills: [],
+          }),
+        }),
+      );
+
+      expect(outcome).toMatchObject({ kind: "filled", method: "og" });
+      expect(outcome.diagnostics.llmFilled).toEqual([]);
+    });
+
+    it("LLM이 한 필드라도 채우면 llm으로 올린다", async () => {
+      const outcome = await parseJobPosting(
+        page.finalUrl,
+        deps({
+          extractMetadata: () => ogTitleOnly,
+          extractWithClaude: async () => ({
+            title: null,
+            company: "토스",
+            deadline: null,
+            requiredSkills: [],
+          }),
+        }),
+      );
+
+      expect(outcome).toMatchObject({ kind: "filled", method: "llm" });
+      expect(outcome.diagnostics.llmFilled).toEqual(["company"]);
+    });
+  });
+
+  describe("진단 기록", () => {
+    it("1단계 결과는 llm으로 덮여도 보존한다", async () => {
+      const outcome = await parseJobPosting(
+        page.finalUrl,
+        deps({
+          extractMetadata: () => ({
+            ...completeMetadata,
+            deadline: null,
+            requiredSkills: [],
+          }),
+          extractWithClaude: async () => ({
+            title: null,
+            company: null,
+            deadline: "2026-10-15",
+            requiredSkills: ["React"],
+          }),
+        }),
+      );
+
+      expect(outcome).toMatchObject({ kind: "filled", method: "llm" });
+      expect(outcome.diagnostics).toEqual({
+        // method는 llm으로 바뀌었지만 1단계가 jsonld였다는 사실은 남는다.
+        metadataMethod: "jsonld",
+        missingAfterMetadata: ["deadline", "requiredSkills"],
+        llmFilled: ["deadline", "requiredSkills"],
+      });
+    });
+
+    it("1단계로 충분하면 2단계를 부른 이유가 비어 있다", async () => {
+      const outcome = await parseJobPosting(page.finalUrl, deps());
+
+      expect(outcome.diagnostics).toEqual({
+        metadataMethod: "jsonld",
+        missingAfterMetadata: [],
+        llmFilled: [],
+      });
+    });
+
+    it("페이지를 못 가져오면 1단계 결과가 없다", async () => {
+      const outcome = await parseJobPosting(
+        page.finalUrl,
+        deps({
+          fetchPage: async () => {
+            throw new PageFetchError("status", "차단되었습니다.");
+          },
+        }),
+      );
+
+      expect(outcome.diagnostics).toEqual({
+        metadataMethod: null,
+        missingAfterMetadata: [
+          "title",
+          "company",
+          "deadline",
+          "requiredSkills",
+        ],
+        llmFilled: [],
+      });
+    });
+  });
+
   describe("소요 시간", () => {
     it("성공 경로의 소요 시간을 잰다", async () => {
       const outcome = await parseJobPosting(page.finalUrl, deps());
