@@ -22,7 +22,7 @@ import { useCreateJobPosting } from "@/hooks/use-job-postings";
 import { isApiError } from "@/lib/api/errors";
 import { useUiStore } from "@/stores/ui-store";
 import type { JobPostingInput } from "@/types/job-posting";
-import type { ParsedJobPosting } from "@/types/parsing";
+import type { ParsedJobPosting, ParseResponse } from "@/types/parsing";
 
 const FORM_ID = "create-job-posting-form";
 
@@ -33,6 +33,12 @@ export function CreateJobPostingDialog() {
 
   const [values, setValues] = useState<JobPostingFormValues>(toFormValues);
   const [parsed, setParsed] = useState<ParsedJobPosting | null>(null);
+  /**
+   * 직전 파싱 시도의 id. 저장할 때 함께 보내면 서버가 어느 단계에서 채워졌는지
+   * 기록한다. 파싱이 실패해 사용자가 직접 채워 넣은 경우도 이 id가 있어야
+   * manual_direct가 아니라 manual_after_fail로 남는다.
+   */
+  const [parseId, setParseId] = useState<string | null>(null);
 
   function handleOpenChange(open: boolean) {
     if (open) return;
@@ -40,10 +46,11 @@ export function CreateJobPostingDialog() {
     reset();
     setValues(toFormValues());
     setParsed(null);
+    setParseId(null);
   }
 
   /** 자동으로 채운 값만 덮어쓰고, 사용자가 이미 입력한 값은 남긴다. */
-  function handleImported(result: ParsedJobPosting) {
+  function handleImported({ parsed: result, parseId: id }: ParseResponse) {
     setValues((previous) => ({
       ...previous,
       url: result.url,
@@ -58,19 +65,23 @@ export function CreateJobPostingDialog() {
       rawContent: result.rawContent ?? previous.rawContent,
     }));
     setParsed(result);
+    setParseId(id);
   }
 
   function handleSubmit(input: JobPostingInput) {
-    mutate(input, {
-      onSuccess: () => handleOpenChange(false),
-      onError: (mutationError) => {
-        // 필드 에러(invalid_request)는 폼 안에 인라인으로 보여주므로 토스트를 띄우지 않는다.
-        if (isApiError(mutationError) && mutationError.fields) return;
-        toast.error("공고를 추가하지 못했습니다.", {
-          description: mutationError.message,
-        });
+    mutate(
+      { ...input, parseId: parseId ?? undefined },
+      {
+        onSuccess: () => handleOpenChange(false),
+        onError: (mutationError) => {
+          // 필드 에러(invalid_request)는 폼 안에 인라인으로 보여주므로 토스트를 띄우지 않는다.
+          if (isApiError(mutationError) && mutationError.fields) return;
+          toast.error("공고를 추가하지 못했습니다.", {
+            description: mutationError.message,
+          });
+        },
       },
-    });
+    );
   }
 
   return (

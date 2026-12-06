@@ -1,4 +1,6 @@
 import { z } from "zod";
+// 타입만 가져오므로 types/parsing.ts와 서로 참조해도 런타임 순환이 생기지 않는다.
+import type { ParseFailureReason, ParseMethod } from "@/types/parsing";
 
 export const JOB_STATUSES = [
   "interested",
@@ -58,6 +60,13 @@ export interface JobPosting {
   rawContent: string | null;
   /** 칸반 컬럼 내 정렬 위치 (작을수록 위) */
   position: number;
+  /**
+   * 어느 파싱 단계에서 채워졌는지. 서버만 쓰는 값이라 폼으로는 바꿀 수 없다.
+   * 측정 기능 이전에 저장된 공고는 null(미측정)이다.
+   */
+  parseMethod: ParseMethod | null;
+  parseDurationMs: number | null;
+  parseFailedReason: ParseFailureReason | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -155,6 +164,19 @@ export const jobPostingInputSchema = z.object({
 });
 
 export type JobPostingInput = z.infer<typeof jobPostingInputSchema>;
+
+/**
+ * 공고 생성 요청 본문. 폼 내용 + 파싱 시도 식별자.
+ *
+ * parse_method/parse_duration_ms를 직접 받지 않는 이유: 그러면 서버가 클라이언트가
+ * 보낸 측정값을 그대로 저장하게 된다. id만 받고 값은 서버가 parse_attempts에서
+ * 읽는다. 남의 id를 넣어도 RLS가 0행을 돌려주므로 manual_direct로 떨어진다.
+ */
+export const jobPostingCreateSchema = jobPostingInputSchema.extend({
+  parseId: z.uuid().optional(),
+});
+
+export type JobPostingCreateInput = z.infer<typeof jobPostingCreateSchema>;
 
 export const jobPostingUpdateSchema = z
   .object(jobPostingFields)

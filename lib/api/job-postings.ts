@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/errors";
 import { apiRequest } from "@/lib/api/request";
 import type {
   JobPosting,
-  JobPostingInput,
+  JobPostingCreateInput,
   JobPostingUpdate,
 } from "@/types/job-posting";
 
@@ -23,7 +23,7 @@ export async function fetchJobPostings(): Promise<JobPosting[]> {
 }
 
 export async function createJobPosting(
-  input: JobPostingInput,
+  input: JobPostingCreateInput,
 ): Promise<JobPosting> {
   const { jobPosting } = await apiRequest<{ jobPosting: JobPosting }>(
     BASE_PATH,

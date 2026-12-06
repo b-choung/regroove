@@ -5,6 +5,7 @@ import {
   toJobPostingInsert,
   toJobPostingUpdate,
 } from "@/lib/mappers/job-posting";
+import type { ParseTelemetry } from "@/lib/job-postings/parse-telemetry";
 
 /**
  * job_postings 데이터 접근 계층.
@@ -71,11 +72,12 @@ export async function createJobPosting(
   client: Client,
   userId: string,
   input: JobPostingInput,
+  telemetry: ParseTelemetry,
 ): Promise<JobPostingRow> {
   const position = await nextPosition(client, userId, input.status);
   const { data, error } = await client
     .from("job_postings")
-    .insert(toJobPostingInsert(input, userId, position))
+    .insert(toJobPostingInsert(input, userId, position, telemetry))
     .select("*")
     .single();
 

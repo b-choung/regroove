@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseUrl } from "@/lib/api/parsing";
-import type { ParsedJobPosting } from "@/types/parsing";
+import type { ParseResponse } from "@/types/parsing";
 
 /**
  * URL 붙여넣기 → 자동 채우기.
@@ -19,7 +19,7 @@ import type { ParsedJobPosting } from "@/types/parsing";
 export function UrlImport({
   onImported,
 }: {
-  onImported: (parsed: ParsedJobPosting) => void;
+  onImported: (response: ParseResponse) => void;
 }) {
   const [url, setUrl] = useState("");
   const { mutate, isPending } = useMutation({
