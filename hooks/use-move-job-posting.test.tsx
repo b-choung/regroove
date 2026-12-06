@@ -29,6 +29,9 @@ const card = (id: string, position: number, status: JobPosting["status"]) => ({
   source: "manual" as const,
   rawContent: null,
   position,
+  parseMethod: null,
+  parseDurationMs: null,
+  parseFailedReason: null,
   createdAt: "2026-08-01T00:00:00.000Z",
   updatedAt: "2026-08-01T00:00:00.000Z",
 });

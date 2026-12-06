@@ -18,6 +18,9 @@ const row: JobPostingRow = {
   source: "wanted",
   raw_content: null,
   position: 1024,
+  parse_method: "jsonld",
+  parse_duration_ms: 1234,
+  parse_failed_reason: null,
   created_at: "2026-08-01T00:00:00.000Z",
   updated_at: "2026-08-02T00:00:00.000Z",
 };
@@ -36,6 +39,9 @@ describe("toJobPosting", () => {
       source: "wanted",
       rawContent: null,
       position: 1024,
+      parseMethod: "jsonld",
+      parseDurationMs: 1234,
+      parseFailedReason: null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     });
