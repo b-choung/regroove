@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 공고 본문이 들어가므로 커밋하지 않는다
+scripts/bedrock-compare/fixtures/
+
+# 비교 결과(공고 본문·추출값 포함)도 커밋하지 않는다
+scripts/bedrock-compare/results/
