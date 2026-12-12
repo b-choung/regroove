@@ -160,7 +160,7 @@ export function JobPostingForm({
           id={fieldId("company")}
           value={values.company}
           onChange={(event) => update("company", event.target.value)}
-          placeholder="토스"
+          placeholder="가나다컴퍼니"
           autoFocus
         />
       </Field>
