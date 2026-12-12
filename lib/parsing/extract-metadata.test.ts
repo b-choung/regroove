@@ -26,7 +26,7 @@ describe("extractMetadata", () => {
             "@context": "https://schema.org",
             "@type": "JobPosting",
             "title": "프론트엔드 개발자",
-            "hiringOrganization": { "@type": "Organization", "name": "토스" },
+            "hiringOrganization": { "@type": "Organization", "name": "가나다컴퍼니" },
             "validThrough": "2026-09-30T23:59:59+09:00",
             "skills": ["TypeScript", "React"]
           }
@@ -38,7 +38,7 @@ describe("extractMetadata", () => {
 
     expect(result).toMatchObject({
       title: "프론트엔드 개발자",
-      company: "토스",
+      company: "가나다컴퍼니",
       deadline: "2026-09-30",
       requiredSkills: ["TypeScript", "React"],
       strategy: "jsonld",

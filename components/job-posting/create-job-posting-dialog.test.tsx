@@ -11,7 +11,7 @@ const parsed: ParsedJobPosting = {
   url: "https://www.wanted.co.kr/wd/12345",
   source: "wanted",
   title: "프론트엔드 개발자",
-  company: "토스",
+  company: "가나다컴퍼니",
   deadline: null,
   isRolling: true,
   requiredSkills: ["TypeScript", "React"],
@@ -63,7 +63,7 @@ describe("CreateJobPostingDialog", () => {
     await user.click(screen.getByRole("button", { name: /불러오기/ }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText("회사명")).toHaveValue("토스"),
+      expect(screen.getByLabelText("회사명")).toHaveValue("가나다컴퍼니"),
     );
     expect(screen.getByLabelText(/공고 제목/)).toHaveValue("프론트엔드 개발자");
     expect(screen.getByLabelText(/기술스택/)).toHaveValue("TypeScript, React");
@@ -101,7 +101,7 @@ describe("CreateJobPostingDialog", () => {
     await user.click(screen.getByRole("button", { name: /불러오기/ }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText("회사명")).toHaveValue("토스"),
+      expect(screen.getByLabelText("회사명")).toHaveValue("가나다컴퍼니"),
     );
     expect(screen.getByLabelText(/마감일/)).toHaveValue("2026-09-30");
   });
