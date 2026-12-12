@@ -11,6 +11,8 @@ export type ApiErrorCode =
   | "not_found"
   | "conflict"
   | "duplicate_url"
+  /** 자동 파싱 대상에서 제외한 사이트. 사용자가 고칠 수 있는 실패다. */
+  | "unsupported_site"
   /** DB 스키마가 없음 = 마이그레이션 미적용. 코드 버그가 아니라 설치 문제다. */
   | "schema_missing"
   | "internal_error"

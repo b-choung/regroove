@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { internalError, parseJsonBody, requireUser } from "@/lib/api/http";
+import {
+  apiError,
+  internalError,
+  parseJsonBody,
+  requireUser,
+} from "@/lib/api/http";
 import { recordParseAttempt } from "@/lib/parse-attempts/repository";
 import { parseJobPosting } from "@/lib/parsing/parse-job-posting";
+import { isUnsupportedSite } from "@/lib/parsing/source";
 import { createClient } from "@/lib/supabase/server";
 import { parseRequestSchema, type ParseResponse } from "@/types/parsing";
 
@@ -23,6 +29,16 @@ export async function POST(request: NextRequest) {
 
   const body = await parseJsonBody(request, parseRequestSchema);
   if (body.response) return body.response;
+
+  // 자동 파싱 대상이 아닌 사이트는 페이지를 가져오지 않는다. parse_attempts에도
+  // 적지 않는다 - 체인을 한 단계도 돌지 않았으므로 측정할 시도 자체가 없다.
+  if (isUnsupportedSite(body.data.url)) {
+    return apiError(
+      422,
+      "unsupported_site",
+      "이 사이트의 공고는 자동으로 가져올 수 없어요. 공고 내용을 직접 입력해 주세요.",
+    );
+  }
 
   try {
     const outcome = await parseJobPosting(body.data.url);

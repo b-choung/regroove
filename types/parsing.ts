@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeJobUrl } from "@/lib/parsing/url";
 import type { JobSource } from "@/types/job-posting";
 
 /**
@@ -9,7 +10,9 @@ import type { JobSource } from "@/types/job-posting";
  */
 
 export const parseRequestSchema = z.object({
-  url: z.string().url("올바른 URL이 아닙니다."),
+  // 가져올 때부터 정규화한다. 응답의 url이 곧 폼에 채워지고 그대로 저장되므로,
+  // 여기서 다듬지 않으면 추적 파라미터가 붙은 URL이 DB까지 간다.
+  url: z.string().url("올바른 URL이 아닙니다.").transform(normalizeJobUrl),
 });
 
 /**

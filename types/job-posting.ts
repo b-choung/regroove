@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeJobUrl } from "@/lib/parsing/url";
 // 타입만 가져오므로 types/parsing.ts와 서로 참조해도 런타임 순환이 생기지 않는다.
 import type { ParseFailureReason, ParseMethod } from "@/types/parsing";
 
@@ -123,10 +124,14 @@ const NOTE_MAX = 2_000;
  * 나머지 필드가 기본값으로 채워져 url·deadline·메모가 통째로 초기화된다.
  */
 const jobPostingFields = {
+  // URL을 손으로 붙여넣는 경로도 있어서 저장 직전에 한 번 더 정규화한다.
+  // 중복 방지는 (user_id, url) 유니크 인덱스가 하는데, 같은 공고가 서로 다른
+  // 문자열로 들어오면 인덱스가 할 수 있는 일이 없다.
   url: z
     .string()
     .url("올바른 URL이 아닙니다.")
     .max(URL_MAX, `URL은 ${URL_MAX}자까지 입력할 수 있습니다.`)
+    .transform(normalizeJobUrl)
     .nullable(),
   company: z
     .string()
