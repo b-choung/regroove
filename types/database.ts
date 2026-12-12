@@ -18,11 +18,11 @@ export type JobStatusRow =
   | "result";
 
 /**
- * 사람인·잡플래닛은 자동 파싱 대상에서 빠졌지만 값은 남아 있다.
- * (기존 행이 쓰고 있고, enum은 값 삭제 DDL이 없다 - 0004 주석 참고)
+ * 공고를 본 사이트. 사람인·잡플래닛·그룹바이는 자동 파싱 대상이 아니지만
+ * 출처로는 인식한다. (0005 주석 참고 - 출처와 자동 파싱 지원은 다른 목록이다)
  */
 export type JobSourceRow =
-  "saramin" | "wanted" | "jobplanet" | "remember" | "manual";
+  "saramin" | "wanted" | "jobplanet" | "remember" | "groupby" | "manual";
 
 /**
  * 파싱 측정 컬럼은 Postgres enum이 아니라 text + check 제약이다.

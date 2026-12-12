@@ -13,15 +13,18 @@ export const JOB_STATUSES = [
 ] as const;
 
 /**
- * 사람인·잡플래닛은 자동 파싱 대상에서 빠졌지만 값은 남겨둔다.
- * 이미 저장한 공고가 그 값을 쓰고 있고, 사용자가 폼에서 직접 고를 수도 있다.
- * 자동 파싱 여부는 `lib/parsing/source.ts`가 따로 정한다.
+ * 공고를 본 사이트. "자동 파싱이 되는 사이트"와는 다른 목록이다.
+ *
+ * 사람인·잡플래닛·그룹바이는 페이지를 가져오지 않지만(붙여넣기로 안내) 출처로는
+ * 그대로 인식한다. 출처를 manual로 뭉개면 카드에서도 통계에서도 어느 사이트에서
+ * 본 공고인지 알 수 없다. 자동 파싱 여부는 `lib/parsing/source.ts`가 따로 정한다.
  */
 export const JOB_SOURCES = [
   "saramin",
   "wanted",
   "jobplanet",
   "remember",
+  "groupby",
   "manual",
 ] as const;
 
@@ -51,6 +54,7 @@ export const JOB_SOURCE_LABELS: Record<JobSource, string> = {
   wanted: "원티드",
   jobplanet: "잡플래닛",
   remember: "리멤버",
+  groupby: "그룹바이",
   manual: "직접 입력",
 };
 

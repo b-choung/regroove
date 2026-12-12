@@ -115,23 +115,27 @@ describe("parsePastedText - source 규칙", () => {
     expect(await sourceOf(null)).toBe("manual");
   });
 
-  it("지원 사이트 URL이면 그 사이트", async () => {
+  it("아는 사이트 URL이면 그 사이트", async () => {
     expect(await sourceOf("https://www.wanted.co.kr/wd/12345")).toBe("wanted");
     expect(
       await sourceOf("https://career.rememberapp.co.kr/job/posting/358273"),
     ).toBe("remember");
   });
 
-  it("자동 파싱 제외 사이트 URL이면 manual", async () => {
-    // 붙여넣기는 사람인·잡플래닛 공고를 등록하는 유일한 길이라 막지 않는다.
-    // 다만 자동으로 가져온 게 아니므로 출처를 그 사이트로 적지 않는다.
+  // 붙여넣기는 사람인·잡플래닛·그룹바이 공고를 등록하는 유일한 길이다. 자동으로
+  // 가져오지 못했을 뿐 사용자가 그 사이트에서 본 공고이고, 붙여넣기로 들어온
+  // 공고일수록 출처가 유일하게 남는 단서다.
+  it("자동 파싱 제외 사이트 URL이어도 그 사이트로 적는다", async () => {
     expect(
       await sourceOf(
         "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=1",
       ),
-    ).toBe("manual");
+    ).toBe("saramin");
     expect(await sourceOf("https://www.jobplanet.co.kr/job_postings/1")).toBe(
-      "manual",
+      "jobplanet",
+    );
+    expect(await sourceOf("https://groupby.kr/positions/14232")).toBe(
+      "groupby",
     );
   });
 

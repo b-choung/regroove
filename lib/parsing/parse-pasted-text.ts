@@ -51,7 +51,9 @@ export async function parsePastedText(
   deps: ParsePastedTextDeps = defaultDeps,
 ): Promise<ParseOutcome> {
   const startedAt = deps.now();
-  // URL이 없으면 manual, 지원 사이트면 그 사이트, 그 외 URL도 manual.
+  // URL이 없으면 manual, 아는 다섯 사이트면 그 사이트, 그 외 URL도 manual.
+  // 자동 파싱하지 않는 사이트(사람인·잡플래닛·그룹바이)도 출처로는 남긴다 - 붙여넣기로
+  // 들어온 공고일수록 어느 사이트에서 봤는지가 유일하게 남는 단서다.
   // (detectSource가 모르는 호스트를 manual로 돌려주므로 규칙이 그대로 맞는다)
   const source = url ? detectSource(url) : "manual";
   const elapsed = () => deps.now() - startedAt;
