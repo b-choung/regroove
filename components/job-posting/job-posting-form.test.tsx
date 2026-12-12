@@ -59,6 +59,7 @@ describe("JobPostingForm", () => {
       company: "토스",
       title: "프론트엔드 개발자",
       deadline: null,
+      isRolling: false,
       requiredSkills: ["TypeScript", "React", "Next.js"],
       status: "interested",
       source: "manual",

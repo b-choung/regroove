@@ -1,13 +1,17 @@
 import * as cheerio from "cheerio";
-import type { ParseStrategy } from "@/types/parsing";
+import { sectionsToText, type ContentSection } from "@/lib/parsing/sections";
+import { extractSiteMetadata } from "@/lib/parsing/site";
+import type { JobSource } from "@/types/job-posting";
+import type { MetadataMethod } from "@/types/parsing";
 
 /**
  * 페이지 HTML에서 구조화 메타데이터를 뽑는다. (파싱 체인 1단계)
  *
- * 순서는 schema.org JobPosting(JSON-LD) → OG 메타태그다. JSON-LD를 먼저 보는
- * 이유는 회사명·마감일·기술스택이 필드로 들어 있어서인데, OG에는 제목과
- * 사이트 이름 정도만 있어 회사명조차 부정확하다. 둘 다 실패하면 본문 텍스트만
- * 돌려주고, 그 텍스트를 2단계(Claude)가 받는다.
+ * 순서는 사이트 전용 파서(원티드·리멤버) → schema.org JobPosting(JSON-LD) →
+ * OG 메타태그다. 사이트 파서가 맨 앞인 이유는 `lib/parsing/site.ts` 주석 참고.
+ * JSON-LD를 OG보다 먼저 보는 이유는 회사명·마감일·기술스택이 필드로 들어
+ * 있어서인데, OG에는 제목과 사이트 이름 정도만 있어 회사명조차 부정확하다.
+ * 전부 실패하면 본문 텍스트만 돌려주고, 그 텍스트를 2단계(Claude)가 받는다.
  */
 
 export interface PageMetadata {
@@ -15,33 +19,65 @@ export interface PageMetadata {
   company: string | null;
   deadline: string | null;
   requiredSkills: string[];
+  /** 마감일 없이 모집 중인 공고(상시채용). 사이트 파서만 판별할 수 있다. */
+  isRolling: boolean;
+  /**
+   * 섹션별 원문. 사이트 파서가 성공했을 때만 채워지고, 그 외에는 빈 배열이다.
+   * (JSON-LD·OG에는 본문 구조가 없다)
+   */
+  sections: ContentSection[];
   /** 값을 하나라도 채운 단계. 아무것도 못 찾으면 null. */
-  strategy: Extract<ParseStrategy, "jsonld" | "og"> | null;
-  /** 스크립트·스타일을 걷어낸 본문 텍스트 */
+  strategy: MetadataMethod | null;
+  /** 2단계 입력이자 저장할 본문. 섹션이 있으면 라벨을 붙인 섹션 원문이다. */
   text: string;
 }
 
-export function extractMetadata(html: string): PageMetadata {
+export function extractMetadata(
+  html: string,
+  source?: JobSource,
+): PageMetadata {
   const $ = cheerio.load(html);
+
+  const site = source ? extractSiteMetadata($, source) : null;
+  if (site) {
+    return {
+      ...site,
+      strategy: "site",
+      // 본문을 DOM에서 다시 긁지 않는다. 섹션 원문이 곧 공고의 전부이고,
+      // DOM 텍스트에는 네비·푸터·추천 공고가 섞여 들어온다.
+      text: sectionsToText(site.sections),
+    };
+  }
+
   const text = extractText($);
 
   const jsonLd = fromJsonLd($);
-  if (jsonLd) return { ...jsonLd, strategy: "jsonld", text };
+  if (jsonLd) return { ...jsonLd, ...noSections, strategy: "jsonld", text };
 
   const og = fromOpenGraph($);
-  if (og) return { ...og, strategy: "og", text };
+  if (og) return { ...og, ...noSections, strategy: "og", text };
 
   return {
     title: null,
     company: null,
     deadline: null,
     requiredSkills: [],
+    ...noSections,
     strategy: null,
     text,
   };
 }
 
-type Fields = Omit<PageMetadata, "strategy" | "text">;
+/** 사이트 파서를 거치지 않은 경로의 기본값. */
+const noSections: Pick<PageMetadata, "isRolling" | "sections"> = {
+  isRolling: false,
+  sections: [],
+};
+
+type Fields = Omit<
+  PageMetadata,
+  "isRolling" | "sections" | "strategy" | "text"
+>;
 
 function fromJsonLd($: cheerio.CheerioAPI): Fields | null {
   for (const element of $('script[type="application/ld+json"]').toArray()) {

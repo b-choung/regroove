@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isApiError } from "@/lib/api/errors";
 import { parseUrl } from "@/lib/api/parsing";
 import type { ParseResponse } from "@/types/parsing";
 
@@ -18,17 +19,25 @@ import type { ParseResponse } from "@/types/parsing";
  */
 export function UrlImport({
   onImported,
+  onUnsupported,
 }: {
   onImported: (response: ParseResponse) => void;
+  /** 자동 파싱 대상이 아닌 사이트. 부모가 붙여넣기 입력을 열어 준다. */
+  onUnsupported?: (url: string) => void;
 }) {
   const [url, setUrl] = useState("");
   const { mutate, isPending } = useMutation({
     mutationFn: parseUrl,
     onSuccess: onImported,
-    onError: (error) =>
+    onError: (error, attemptedUrl) => {
+      // 여기서 멈추면 사용자는 길이 막혔다고만 안다. 붙여넣기로 이어 준다.
+      if (isApiError(error) && error.code === "unsupported_site") {
+        onUnsupported?.(attemptedUrl);
+      }
       toast.error("공고를 불러오지 못했습니다.", {
         description: error.message,
-      }),
+      });
+    },
   });
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

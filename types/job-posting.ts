@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeJobUrl } from "@/lib/parsing/url";
 // 타입만 가져오므로 types/parsing.ts와 서로 참조해도 런타임 순환이 생기지 않는다.
 import type { ParseFailureReason, ParseMethod } from "@/types/parsing";
 
@@ -11,10 +12,19 @@ export const JOB_STATUSES = [
   "result",
 ] as const;
 
+/**
+ * 공고를 본 사이트. "자동 파싱이 되는 사이트"와는 다른 목록이다.
+ *
+ * 사람인·잡플래닛·그룹바이는 페이지를 가져오지 않지만(붙여넣기로 안내) 출처로는
+ * 그대로 인식한다. 출처를 manual로 뭉개면 카드에서도 통계에서도 어느 사이트에서
+ * 본 공고인지 알 수 없다. 자동 파싱 여부는 `lib/parsing/source.ts`가 따로 정한다.
+ */
 export const JOB_SOURCES = [
   "saramin",
   "wanted",
   "jobplanet",
+  "remember",
+  "groupby",
   "manual",
 ] as const;
 
@@ -43,6 +53,8 @@ export const JOB_SOURCE_LABELS: Record<JobSource, string> = {
   saramin: "사람인",
   wanted: "원티드",
   jobplanet: "잡플래닛",
+  remember: "리멤버",
+  groupby: "그룹바이",
   manual: "직접 입력",
 };
 
@@ -54,6 +66,11 @@ export interface JobPosting {
   title: string;
   /** ISO date (YYYY-MM-DD). 마감일 미정이면 null. */
   deadline: string | null;
+  /**
+   * 상시채용. deadline이 비어 있는 이유가 "마감일이 없어서"인지
+   * "못 찾아서"인지 구분한다. deadline이 있으면 항상 false다.
+   */
+  isRolling: boolean;
   requiredSkills: string[];
   status: JobStatus;
   source: JobSource;
@@ -111,10 +128,14 @@ const NOTE_MAX = 2_000;
  * 나머지 필드가 기본값으로 채워져 url·deadline·메모가 통째로 초기화된다.
  */
 const jobPostingFields = {
+  // URL을 손으로 붙여넣는 경로도 있어서 저장 직전에 한 번 더 정규화한다.
+  // 중복 방지는 (user_id, url) 유니크 인덱스가 하는데, 같은 공고가 서로 다른
+  // 문자열로 들어오면 인덱스가 할 수 있는 일이 없다.
   url: z
     .string()
     .url("올바른 URL이 아닙니다.")
     .max(URL_MAX, `URL은 ${URL_MAX}자까지 입력할 수 있습니다.`)
+    .transform(normalizeJobUrl)
     .nullable(),
   company: z
     .string()
@@ -128,6 +149,7 @@ const jobPostingFields = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD 형식이어야 합니다.")
     .nullable(),
+  isRolling: z.boolean(),
   requiredSkills: z
     .array(
       z
@@ -153,15 +175,41 @@ const jobPostingFields = {
     .nullable(),
 };
 
-export const jobPostingInputSchema = z.object({
+/**
+ * 마감일과 상시채용은 동시에 성립할 수 없다. 마감일이 들어오면 상시채용을 끈다.
+ *
+ * 거부하지 않고 바로잡는 이유: 상시채용이던 공고에 마감일이 생기는 건 정상적인
+ * 흐름이다. 그때마다 "체크를 먼저 해제하세요"라고 되돌려보내면 사용자가 두 번
+ * 저장해야 한다. 반대 방향(상시채용 체크 → 마감일 삭제)은 하지 않는다 -
+ * 사용자가 적어둔 날짜를 조용히 지우는 쪽이 더 나쁘다.
+ *
+ * DB에도 같은 규칙이 check 제약으로 있다(0004). 여기는 그 제약에 걸리기 전에
+ * 흔한 조합을 정리해주는 자리지, 유일한 방어선이 아니다.
+ */
+function clearRollingWhenDated<
+  T extends { deadline?: string | null; isRolling?: boolean },
+>(input: T): T {
+  return input.deadline ? { ...input, isRolling: false } : input;
+}
+
+/**
+ * 기본값을 얹은 공고 필드. transform을 붙이기 전 단계라 `.extend()`가 가능하다.
+ * (ZodObject에 transform을 붙이면 extend/partial을 더 쓸 수 없다)
+ */
+const jobPostingObject = z.object({
   ...jobPostingFields,
   url: jobPostingFields.url.default(null),
   deadline: jobPostingFields.deadline.default(null),
+  isRolling: jobPostingFields.isRolling.default(false),
   requiredSkills: jobPostingFields.requiredSkills.default([]),
   status: jobPostingFields.status.default("interested"),
   source: jobPostingFields.source.default("manual"),
   rawContent: jobPostingFields.rawContent.default(null),
 });
+
+export const jobPostingInputSchema = jobPostingObject.transform(
+  clearRollingWhenDated,
+);
 
 export type JobPostingInput = z.infer<typeof jobPostingInputSchema>;
 
@@ -172,9 +220,11 @@ export type JobPostingInput = z.infer<typeof jobPostingInputSchema>;
  * 보낸 측정값을 그대로 저장하게 된다. id만 받고 값은 서버가 parse_attempts에서
  * 읽는다. 남의 id를 넣어도 RLS가 0행을 돌려주므로 manual_direct로 떨어진다.
  */
-export const jobPostingCreateSchema = jobPostingInputSchema.extend({
-  parseId: z.uuid().optional(),
-});
+export const jobPostingCreateSchema = jobPostingObject
+  .extend({
+    parseId: z.uuid().optional(),
+  })
+  .transform(clearRollingWhenDated);
 
 export type JobPostingCreateInput = z.infer<typeof jobPostingCreateSchema>;
 
@@ -192,7 +242,8 @@ export const jobPostingUpdateSchema = z
      * DB에서 온 값을 그대로 되돌려보내면 전부 거부된다.)
      */
     expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
-  });
+  })
+  .transform(clearRollingWhenDated);
 
 export type JobPostingUpdate = z.infer<typeof jobPostingUpdateSchema>;
 

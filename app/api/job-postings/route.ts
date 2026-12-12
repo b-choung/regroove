@@ -7,6 +7,7 @@ import {
 } from "@/lib/api/http";
 import {
   DuplicateUrlError,
+  RollingWithDeadlineError,
   createJobPosting,
   listJobPostings,
 } from "@/lib/job-postings/repository";
@@ -57,6 +58,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof DuplicateUrlError) {
       return apiError(409, "duplicate_url", error.message);
+    }
+    if (error instanceof RollingWithDeadlineError) {
+      return apiError(422, "invalid_request", error.message);
     }
     return internalError("POST /api/job-postings", error);
   }

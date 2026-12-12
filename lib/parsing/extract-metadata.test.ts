@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  rememberDatedPage,
+  wantedRollingPage,
+} from "./__fixtures__/site-pages";
 import { extractMetadata, toIsoDate } from "./extract-metadata";
 
 describe("toIsoDate", () => {
@@ -97,5 +101,50 @@ describe("extractMetadata", () => {
     // 스크립트·스타일 내용이 본문에 섞이면 LLM 입력이 오염된다.
     expect(result.text).not.toContain("alert");
     expect(result.text).not.toContain("color:red");
+  });
+});
+
+describe("extractMetadata - 사이트 전용 파서 우선", () => {
+  it("지원 사이트면 JSON-LD·OG보다 먼저 사이트 파서를 쓴다", () => {
+    const result = extractMetadata(wantedRollingPage, "wanted");
+
+    // og:title("메타태그 제목")이 있는데도 __NEXT_DATA__의 값을 썼다.
+    expect(result.strategy).toBe("site");
+    expect(result.title).toBe("프론트엔드 개발자");
+    expect(result.isRolling).toBe(true);
+  });
+
+  it("본문을 섹션 원문에서 만든다 (DOM 텍스트를 쓰지 않는다)", () => {
+    const result = extractMetadata(wantedRollingPage, "wanted");
+
+    expect(result.text).toContain(
+      "## 자격요건\n[필수 역량]\n• 가상 경력 3년 이상",
+    );
+    // DOM에서 긁었다면 네비게이션·푸터가 섞여 들어온다.
+    expect(result.text).not.toContain("네비게이션");
+    // 줄바꿈이 살아 있어야 화면에서 목록으로 복원할 수 있다.
+    expect(result.text).toContain("\n");
+  });
+
+  it("source를 주지 않으면 기존 경로(JSON-LD·OG)로 간다", () => {
+    const result = extractMetadata(wantedRollingPage);
+
+    expect(result.strategy).toBe("og");
+    expect(result.sections).toEqual([]);
+    expect(result.isRolling).toBe(false);
+  });
+});
+
+describe("extractMetadata - 마감일 교차 검증", () => {
+  it("리멤버 마감일이 같은 페이지의 JSON-LD validThrough와 일치한다", () => {
+    // 사이트 파서는 endsAt(2027-01-01T00:00+09:00)에서, JSON-LD는
+    // validThrough(2026-12-31)에서 읽는다. 둘이 갈라지면 어느 한쪽이 틀린 거다.
+    const viaSite = extractMetadata(rememberDatedPage, "remember");
+    const viaJsonLd = extractMetadata(rememberDatedPage);
+
+    expect(viaJsonLd.strategy).toBe("jsonld");
+    expect(viaSite.strategy).toBe("site");
+    expect(viaSite.deadline).toBe(viaJsonLd.deadline);
+    expect(viaSite.deadline).toBe("2026-12-31");
   });
 });

@@ -17,7 +17,7 @@ import {
   type FetchedPage,
 } from "@/lib/parsing/fetch-page";
 import { detectSource } from "@/lib/parsing/source";
-import { RAW_CONTENT_MAX } from "@/types/job-posting";
+import { RAW_CONTENT_MAX, type JobSource } from "@/types/job-posting";
 import {
   PARSED_FIELDS,
   type AutoParseMethod,
@@ -32,7 +32,7 @@ import {
 /**
  * 공고 URL 파싱 폴백 체인.
  *
- *   1단계: 구조화 메타데이터 (JSON-LD → OG)
+ *   1단계: 구조화 메타데이터 (사이트 전용 파서 → JSON-LD → OG)
  *     │ 부족한 필드가 남으면
  *     ▼
  *   2단계: Claude가 본문에서 빈 필드만 채움
@@ -56,7 +56,7 @@ const RAW_CONTENT_LIMIT = RAW_CONTENT_MAX;
 
 export interface ParseDeps {
   fetchPage: (url: string) => Promise<FetchedPage>;
-  extractMetadata: (html: string) => PageMetadata;
+  extractMetadata: (html: string, source: JobSource) => PageMetadata;
   extractWithClaude: (args: {
     text: string;
     known: KnownFields;
@@ -117,7 +117,7 @@ export async function parseJobPosting(
     );
   }
 
-  const metadata = deps.extractMetadata(page.html);
+  const metadata = deps.extractMetadata(page.html, source);
   let fields: KnownFields = {
     title: metadata.title,
     company: metadata.company,
@@ -126,7 +126,7 @@ export async function parseJobPosting(
   };
   // 1단계 결과를 따로 붙들어 둔다. method는 2단계에서 덮일 수 있다.
   const metadataMethod = metadata.strategy;
-  const missingAfterMetadata = missingFields(fields);
+  const missingAfterMetadata = missingFields(fields, metadata.isRolling);
   let llmFilled: ParsedField[] = [];
 
   let method: AutoParseMethod | null = metadataMethod;
@@ -152,7 +152,7 @@ export async function parseJobPosting(
         // 예전에는 전 필드 null인 빈 응답도 승격시켜서, 1단계가 다 해낸 공고까지
         // llm으로 찍혔다. 그래서 'og'가 "OG로 충분했다"가 아니라 "Claude 호출이
         // 실패했다"를 뜻하는 뒤집힌 라벨이 됐다.
-        const stillMissing = missingFields(fields);
+        const stillMissing = missingFields(fields, metadata.isRolling);
         llmFilled = missingAfterMetadata.filter(
           (field) => !stillMissing.includes(field),
         );
@@ -166,7 +166,7 @@ export async function parseJobPosting(
     }
   }
 
-  const missing = missingFields(fields);
+  const missing = missingFields(fields, metadata.isRolling);
   const diagnostics: ParseDiagnostics = {
     metadataMethod,
     missingAfterMetadata,
@@ -186,6 +186,9 @@ export async function parseJobPosting(
     url: page.finalUrl,
     source,
     ...fields,
+    // 2단계가 마감일을 채워 넣었다면 상시채용은 성립하지 않는다.
+    // (DB check 제약과 같은 규칙 — 여기서 막지 않으면 저장이 422로 튕긴다)
+    isRolling: metadata.isRolling && fields.deadline === null,
     // 파싱이 다 실패해도 본문은 저장해 둔다. 나중에 페이지가 내려가거나
     // 스킬을 다시 추출할 때 다시 긁지 않아도 된다.
     rawContent: metadata.text.slice(0, RAW_CONTENT_LIMIT) || null,
@@ -227,12 +230,22 @@ function fillGaps(
   };
 }
 
-function missingFields(fields: KnownFields): ParsedField[] {
-  return PARSED_FIELDS.filter((field) =>
-    field === "requiredSkills"
-      ? fields.requiredSkills.length === 0
-      : fields[field] === null,
-  );
+/**
+ * 아직 못 채운 필드. 사용자에게 입력을 요청할 목록이다.
+ *
+ * 상시채용이면 마감일을 빼는 이유: 마감일이 없는 게 정상인 공고인데 목록에
+ * 남겨 두면 2단계(Claude)에 없는 날짜를 묻고, 폼에서도 "마감일을 입력하세요"라고
+ * 조르게 된다. 채우는 순간 DB check 제약이 상시채용과 충돌하기까지 한다.
+ */
+export function missingFields(
+  fields: KnownFields,
+  isRolling: boolean,
+): ParsedField[] {
+  return PARSED_FIELDS.filter((field) => {
+    if (field === "requiredSkills") return fields.requiredSkills.length === 0;
+    if (field === "deadline") return !isRolling && fields.deadline === null;
+    return fields[field] === null;
+  });
 }
 
 function manualResult(
@@ -247,6 +260,7 @@ function manualResult(
     company: null,
     deadline: null,
     requiredSkills: [],
+    isRolling: false,
     rawContent: null,
     strategy: "manual",
     missing: [...PARSED_FIELDS],

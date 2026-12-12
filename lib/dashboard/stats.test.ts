@@ -17,6 +17,7 @@ function jobPosting(overrides: Partial<JobPosting> = {}): JobPosting {
     company: "회사",
     title: `공고 ${seq}`,
     deadline: null,
+    isRolling: false,
     requiredSkills: [],
     status: "interested",
     source: "manual",

@@ -4,7 +4,7 @@
 
 ## Stack
 
-Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)+TanStack Query(서버 상태), Cheerio(OG 파싱), Claude API(스택 추출/요약), Tailwind+shadcn/ui, Vercel
+Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)+TanStack Query(서버 상태), Cheerio(사이트 전용 파서/JSON-LD/OG 파싱), Claude API(스택 추출/요약), Tailwind+shadcn/ui, Vercel
 
 ## Rules
 
@@ -18,10 +18,26 @@ Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)
 
 ## 파싱 폴백 (순서 변경 금지)
 
-1. JSON-LD(schema.org JobPosting) → 2. OG 메타태그 → 3. Claude API로 HTML→JSON 추출 → 4. 수동 입력
+1단계 메타데이터 → 2단계 Claude API로 HTML→JSON 추출 → 3단계 수동 입력.
+1단계 안에서도 순서가 있다: 사이트 전용 파서 → JSON-LD(schema.org JobPosting) → OG 메타태그.
 
-- 사이트별 파서 추가 시 1단계 앞에 우선 시도로 확장
-- 단계를 늘리면 `PARSE_METHODS`(`types/parsing.ts`)와 `parse_method` CHECK 제약도 함께 넓힐 것
+- 단계를 늘리면 `types/parsing.ts`의 세 배열과 DB CHECK 제약을 함께 넓힐 것
+  - `METADATA_METHODS`(site/jsonld/og) → `parse_attempts.metadata_method` CHECK
+  - `AUTO_PARSE_METHODS`(+llm, +paste) → `PARSE_METHODS`(+`manual_after_fail`, `manual_direct`) → `parse_method` CHECK
+  - 뒤 배열이 앞 배열을 펼쳐 쓰므로, 양쪽에 같은 값을 적으면 중복으로 들어간다
+
+### 출처와 자동 파싱 지원은 다른 목록이다
+
+- **출처**(`source`) = 공고를 본 사이트. 원티드·리멤버·사람인·잡플래닛·그룹바이 다섯 곳을 모두 인식한다 (`SOURCE_HOSTS`)
+- **자동 파싱** = 페이지를 가져와 파싱하는 사이트. 원티드·리멤버 둘뿐이다
+- 나머지 셋은 `UNSUPPORTED_HOSTS`에 있어 fetch 없이 422로 붙여넣기를 안내한다. `job_source` enum 값은 남겨둔다 — 기존 행이 쓰고 있고 enum은 값 삭제 DDL이 없다
+- 자동 파싱 여부는 **오직 `isUnsupportedSite`로만** 판단한다. `detectSource`의 결과로 대신 판단하지 말 것 (셋 다 제 이름을 돌려주면서 fetch 대상은 아니다)
+
+### 붙여넣기 등록 (`paste`)
+
+공고 본문을 직접 붙여넣어 Claude로만 추출하는 경로. 외부 사이트에 요청하지 않는다.
+`source`는 URL 없음 → `manual`, 다섯 사이트 URL → 그 사이트, 그 외 → `manual`.
+`metadata_method`는 항상 null이다 (1단계를 거치지 않는다).
 
 ## 상태 동기화
 
@@ -33,8 +49,10 @@ Next.js (App Router) + TS, Supabase (Postgres/Auth), dnd-kit, Zustand(로컬 UI)
 ```
 JobPosting: id, url, company, title, deadline, requiredSkills[],
   status(interested|applying|applied|document_passed|interview|result),
-  source(saramin|wanted|jobplanet|manual), rawContent, createdAt, updatedAt,
-  parseMethod(jsonld|og|llm|manual_after_fail|manual_direct),
+  source(saramin|wanted|jobplanet|remember|groupby|manual),
+  isRolling(상시채용 - deadline이 있으면 항상 false. DB CHECK로도 막는다),
+  rawContent, createdAt, updatedAt,
+  parseMethod(site|jsonld|og|llm|paste|manual_after_fail|manual_direct),
   parseDurationMs, parseFailedReason
 Note: id, jobPostingId, content, createdAt
 UserSkillProfile: skills[], experienceYears

@@ -21,6 +21,8 @@ const completeMetadata = {
   company: "토스",
   deadline: "2026-09-30",
   requiredSkills: ["TypeScript"],
+  isRolling: false,
+  sections: [],
   strategy: "jsonld" as const,
   text: "본문",
 };
@@ -31,6 +33,8 @@ const emptyMetadata = {
   company: null,
   deadline: null,
   requiredSkills: [],
+  isRolling: false,
+  sections: [],
   strategy: null,
   text: "공고 본문 원문",
 };
@@ -83,6 +87,61 @@ describe("parseJobPosting", () => {
       strategy: "jsonld",
       missing: [],
       source: "wanted",
+    });
+  });
+
+  describe("상시채용", () => {
+    /** 사이트 파서가 "마감일 없이 모집 중"으로 읽어낸 공고. */
+    const rollingMetadata = {
+      ...completeMetadata,
+      deadline: null,
+      isRolling: true,
+      strategy: "site" as const,
+    };
+
+    it("상시채용이면 마감일을 미충족으로 세지 않는다", async () => {
+      const withDeps = deps({ extractMetadata: () => rollingMetadata });
+      const outcome = await parseJobPosting(page.finalUrl, withDeps);
+
+      // 없는 게 정상인 날짜를 Claude에게 물으면 안 된다.
+      expect(withDeps.extractWithClaude).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: "filled", method: "site" });
+      expect(outcome.result.missing).toEqual([]);
+      expect(outcome.result.isRolling).toBe(true);
+    });
+
+    it("2단계가 마감일을 채워 넣으면 상시채용을 끈다", async () => {
+      const outcome = await parseJobPosting(
+        page.finalUrl,
+        deps({
+          extractMetadata: () => ({
+            ...rollingMetadata,
+            requiredSkills: [],
+          }),
+          extractWithClaude: async () => ({
+            title: null,
+            company: null,
+            // 상시채용인데 LLM이 본문에서 날짜를 찾아낸 경우.
+            deadline: "2027-02-03",
+            requiredSkills: ["React"],
+          }),
+        }),
+      );
+
+      // 마감일과 상시채용이 함께 저장되면 DB check 제약에 걸려 422로 튕긴다.
+      expect(outcome.result.deadline).toBe("2027-02-03");
+      expect(outcome.result.isRolling).toBe(false);
+    });
+
+    it("섹션 원문을 본문으로 저장한다", async () => {
+      const result = await parseResult({
+        extractMetadata: () => ({
+          ...rollingMetadata,
+          text: "## 자격요건\n• 가상 경력 3년 이상",
+        }),
+      });
+
+      expect(result.rawContent).toBe("## 자격요건\n• 가상 경력 3년 이상");
     });
   });
 

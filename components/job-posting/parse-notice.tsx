@@ -17,8 +17,10 @@ import { PARSED_FIELD_LABELS, type ParsedJobPosting } from "@/types/parsing";
  */
 
 const STRATEGY_LABELS: Record<ParsedJobPosting["strategy"], string> = {
+  site: "공고 페이지의 구조화 데이터",
   jsonld: "공고 페이지 메타데이터",
   og: "공고 페이지 메타데이터(OG)",
+  paste: "붙여넣은 공고 내용",
   llm: "AI가 본문에서 추출",
   manual: "자동 추출 실패",
 };

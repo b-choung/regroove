@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import {
   JOB_SOURCES,
   JOB_SOURCE_LABELS,
@@ -37,6 +38,8 @@ export interface JobPostingFormValues {
   company: string;
   title: string;
   deadline: string;
+  /** 상시채용. 마감일을 채우면 자동으로 꺼진다(둘은 배타적이다). */
+  isRolling: boolean;
   /** 쉼표로 구분한 기술스택. 3주차 자동 추출 결과도 같은 칸에 채운다. */
   requiredSkills: string;
   status: JobStatus;
@@ -50,6 +53,7 @@ export function toFormValues(jobPosting?: JobPosting): JobPostingFormValues {
     company: jobPosting?.company ?? "",
     title: jobPosting?.title ?? "",
     deadline: jobPosting?.deadline ?? "",
+    isRolling: jobPosting?.isRolling ?? false,
     requiredSkills: jobPosting?.requiredSkills.join(", ") ?? "",
     status: jobPosting?.status ?? "interested",
     source: jobPosting?.source ?? "manual",
@@ -63,6 +67,7 @@ function toInput(values: JobPostingFormValues) {
     company: values.company.trim(),
     title: values.title.trim(),
     deadline: values.deadline.trim() || null,
+    isRolling: values.isRolling,
     requiredSkills: values.requiredSkills
       .split(",")
       .map((skill) => skill.trim())
@@ -106,6 +111,20 @@ export function JobPostingForm({
     onChange({ ...values, [key]: value });
   }
 
+  /**
+   * 마감일을 채우면 상시채용 체크를 함께 끈다.
+   *
+   * 스키마도 같은 정리를 하지만(clearRollingWhenDated), 그쪽은 제출 시점이라
+   * 그때까지 "마감일 2월 3일 + 상시채용 체크됨"이 화면에 남아 사용자를 헷갈리게 한다.
+   */
+  function updateDeadline(deadline: string) {
+    onChange({
+      ...values,
+      deadline,
+      isRolling: deadline.trim() ? false : values.isRolling,
+    });
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -118,6 +137,9 @@ export function JobPostingForm({
     setErrors({});
     onSubmit(result.data);
   }
+
+  /** 마감일이 있으면 상시채용은 성립하지 않는다. (DB check 제약과 같은 규칙) */
+  const hasDeadline = values.deadline.trim() !== "";
 
   const fieldError = (key: keyof JobPostingFormValues) =>
     errors[key]?.[0] ?? serverFieldErrors?.[key]?.[0];
@@ -182,7 +204,7 @@ export function JobPostingForm({
             id={fieldId("deadline")}
             type="date"
             value={values.deadline}
-            onChange={(event) => update("deadline", event.target.value)}
+            onChange={(event) => updateDeadline(event.target.value)}
           />
         </Field>
 
@@ -205,6 +227,27 @@ export function JobPostingForm({
           </Select>
         </Field>
       </div>
+
+      {/*
+        shadcn Checkbox를 들이지 않고 네이티브 input을 쓴다. 체크박스 하나 때문에
+        컴포넌트를 추가할 이유가 없고, label로 감싸면 접근성도 기본으로 따라온다.
+      */}
+      <label
+        className={cn(
+          "flex w-fit items-center gap-2 text-body",
+          hasDeadline && "text-muted-foreground",
+        )}
+      >
+        <input
+          id={fieldId("isRolling")}
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={values.isRolling}
+          disabled={hasDeadline}
+          onChange={(event) => update("isRolling", event.target.checked)}
+        />
+        상시채용
+      </label>
 
       <Field
         id={fieldId("status")}
@@ -244,20 +287,32 @@ export function JobPostingForm({
         />
       </Field>
 
-      <Field
-        id={fieldId("rawContent")}
-        label="공고 원문 / 메모"
-        error={fieldError("rawContent")}
-        hint="3주차 자동 파싱이 실패할 때 원문을 붙여 두면 스킬 추출에 쓴다."
-        optional
-      >
-        <Textarea
-          id={fieldId("rawContent")}
-          value={values.rawContent}
-          onChange={(event) => update("rawContent", event.target.value)}
-          rows={4}
-        />
-      </Field>
+      {/*
+        원문은 읽기 좋은 형태로 아래 JobPostingContent가 따로 보여준다. 여기 칸은
+        고쳐야 할 때만 열면 되는데, 수천 자짜리 textarea가 펼쳐져 있으면 저장
+        버튼까지 한참 스크롤해야 한다. details는 상태 관리 없이 네이티브로 접힌다.
+      */}
+      <details>
+        <summary className="cursor-pointer text-caption text-muted-foreground hover:text-foreground">
+          공고 원문 / 메모 직접 고치기
+        </summary>
+        <div className="mt-2">
+          <Field
+            id={fieldId("rawContent")}
+            label="공고 원문 / 메모"
+            error={fieldError("rawContent")}
+            hint="자동 파싱이 실패하면 원문을 붙여 두면 스킬 추출에 쓴다."
+            optional
+          >
+            <Textarea
+              id={fieldId("rawContent")}
+              value={values.rawContent}
+              onChange={(event) => update("rawContent", event.target.value)}
+              rows={4}
+            />
+          </Field>
+        </div>
+      </details>
     </form>
   );
 }
