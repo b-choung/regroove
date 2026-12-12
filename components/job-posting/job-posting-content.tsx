@@ -14,10 +14,22 @@ import { parseSections, toBlocks } from "@/lib/parsing/sections";
  * 접어 둘 섹션의 길이 기준.
  *
  * 실측한 섹션 길이(원티드·리멤버 공고 3건): 자격요건 163~349, 우대사항 187~405,
- * 주요업무 222~513, 혜택 398~775, 회사 소개 1923~1924. 지원 판단에 쓰는 짧은
- * 섹션은 펼친 채로 두고, 길어서 화면을 덮는 소개만 접힌다.
+ * 주요업무 222~513, 혜택 398~775, 회사 소개 1923~1924.
  */
 const COLLAPSE_OVER = 600;
+
+/**
+ * 길이와 상관없이 펼쳐 두는 섹션.
+ *
+ * 지원할지 말지를 정하는 건 이 세 섹션이라, 길다는 이유로 접으면 공고를 열고
+ * 또 한 번 눌러야 한다. 섹션 순서는 사이트 원본을 따르므로(site.ts) 이 섹션들이
+ * 뒤에 올 수 있고, 그래서 가리지 않는 책임이 전적으로 여기에 있다.
+ *
+ * 표현이 사이트마다 조금씩 다르다 — 리멤버는 "자격요건", 원티드 공고 본문 안에는
+ * "필수 역량", 사람이 붙여넣은 본문에는 "지원자격"·"담당업무"도 들어온다.
+ */
+const ALWAYS_OPEN =
+  /자격\s*요건|지원\s*자격|필수\s*(역량|요건|자격|조건)|(주요|담당)\s*업무|업무\s*내용|우대\s*(사항|조건|요건)/;
 
 export function JobPostingContent({
   rawContent,
@@ -47,7 +59,9 @@ export function JobPostingContent({
       </div>
 
       {sections.map((section, index) =>
-        section.body.length > COLLAPSE_OVER ? (
+        // 제목이 없는 본문(붙여넣기·옛 행)은 접을지 길이로만 정한다.
+        section.body.length > COLLAPSE_OVER &&
+        !ALWAYS_OPEN.test(section.heading) ? (
           <details key={index} className="group">
             <summary className="cursor-pointer text-caption font-medium text-muted-foreground hover:text-foreground">
               {section.heading || "본문"} 펼치기

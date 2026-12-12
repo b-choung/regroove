@@ -32,21 +32,35 @@ export interface SiteMetadata {
   sections: ContentSection[];
 }
 
-/** 섹션 노출 순서. 지원 판단에 쓰는 자격요건·우대사항을 앞에 둔다. */
+/**
+ * 섹션 노출 순서. 사이트가 보여주는 순서를 따른다.
+ *
+ * 공고를 쓴 사람이 그 순서로 읽히라고 배치한 글이라, 우리가 재배열하면 앞 섹션을
+ * 받아 이어지는 문장이 뒤엉킨다. 지원 판단에 쓰는 섹션을 가리지 않는 건 순서가
+ * 아니라 "접지 않기"로 해결한다. (job-posting-content.tsx의 ALWAYS_OPEN)
+ *
+ * 저장해 둔 실제 페이지의 DOM 순서로 확인:
+ * 포지션 상세(intro) → 주요업무 → 자격요건 → [원티드 자신의 "상세 정보 더 보기"]
+ * 뒤의 세 섹션은 펼쳐야 그려져서 HTML에 없다. 원티드 공통 레이아웃 순서를 쓴다.
+ */
 const WANTED_SECTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["intro", "회사 소개"],
+  ["main_tasks", "주요업무"],
   ["requirements", "자격요건"],
   ["preferred_points", "우대사항"],
-  ["main_tasks", "주요업무"],
-  ["intro", "회사 소개"],
   ["benefits", "혜택 및 복지"],
   ["hire_rounds", "채용 절차"],
 ];
 
+/**
+ * 저장해 둔 실제 페이지의 DOM 순서로 확인 (목차와 본문이 같은 순서였다):
+ * 공고소개 → 주요업무 → 자격요건 → 우대사항 → 채용절차 → 기타안내
+ */
 const REMEMBER_SECTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["introduction", "회사 소개"],
+  ["jobDescription", "주요업무"],
   ["qualifications", "자격요건"],
   ["preferredQualifications", "우대사항"],
-  ["jobDescription", "주요업무"],
-  ["introduction", "회사 소개"],
   ["recruitingProcess", "채용 절차"],
   ["additionalInformation", "추가 정보"],
 ];

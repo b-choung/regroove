@@ -42,14 +42,15 @@ describe("extractSiteMetadata - 원티드", () => {
     expect(result?.isRolling).toBe(false);
   });
 
-  it("자격요건·우대사항을 앞세운 순서로 섹션을 만든다", () => {
+  it("사이트가 보여주는 순서를 그대로 쓴다", () => {
     const result = parse(wantedRollingPage, "wanted");
 
+    // 저장해 둔 실제 페이지의 DOM 순서와 같다.
     expect(result?.sections.map((section) => section.heading)).toEqual([
+      "회사 소개",
+      "주요업무",
       "자격요건",
       "우대사항",
-      "주요업무",
-      "회사 소개",
       "혜택 및 복지",
       "채용 절차",
     ]);
@@ -129,14 +130,15 @@ describe("extractSiteMetadata - 리멤버", () => {
     expect(result?.requiredSkills).toEqual(["typescript", "go", "kubernetes"]);
   });
 
-  it("섹션을 자격요건부터 순서대로 만든다", () => {
+  it("사이트가 보여주는 순서를 그대로 쓴다", () => {
     const result = parse(rememberRollingPage, "remember");
 
+    // 저장해 둔 실제 페이지의 목차·본문 순서와 같다.
     expect(result?.sections.map((section) => section.heading)).toEqual([
+      "회사 소개",
+      "주요업무",
       "자격요건",
       "우대사항",
-      "주요업무",
-      "회사 소개",
       "채용 절차",
       "추가 정보",
     ]);

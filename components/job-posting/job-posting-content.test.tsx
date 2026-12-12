@@ -95,6 +95,58 @@ describe("JobPostingContent", () => {
     expect(screen.getByText("자격요건")).toBeInTheDocument();
     expect(screen.getByText(/회사 소개 펼치기/)).toBeInTheDocument();
   });
+
+  it("자격요건·우대사항·주요업무는 길어도 접지 않는다", () => {
+    const text = [
+      "## 자격요건",
+      "가".repeat(700),
+      "",
+      "## 우대사항",
+      "나".repeat(700),
+      "",
+      "## 주요업무",
+      "다".repeat(700),
+    ].join("\n");
+
+    const { container } = render(
+      <JobPostingContent rawContent={text} url={null} />,
+    );
+
+    // 지원할지 정하는 섹션이라 한 번 더 누르게 하지 않는다.
+    expect(container.querySelector("details")).toBeNull();
+    expect(screen.getByText("자격요건")).toBeInTheDocument();
+    expect(screen.getByText("우대사항")).toBeInTheDocument();
+    expect(screen.getByText("주요업무")).toBeInTheDocument();
+  });
+
+  it("비슷한 표현의 제목도 펼쳐 둔다", () => {
+    const text = [
+      "## 지원자격",
+      "가".repeat(700),
+      "",
+      "## 담당업무",
+      "나".repeat(700),
+      "",
+      "## 필수 역량",
+      "다".repeat(700),
+    ].join("\n");
+
+    const { container } = render(
+      <JobPostingContent rawContent={text} url={null} />,
+    );
+
+    expect(container.querySelector("details")).toBeNull();
+  });
+
+  it("제목이 없는 긴 본문은 길이 기준으로 접는다", () => {
+    // 붙여넣기로 등록한 본문에는 섹션 제목이 없다.
+    const { container } = render(
+      <JobPostingContent rawContent={"가".repeat(700)} url={null} />,
+    );
+
+    expect(container.querySelector("details")).not.toBeNull();
+    expect(screen.getByText(/본문 펼치기/)).toBeInTheDocument();
+  });
 });
 
 describe("JobPostingContent - HTML로 해석하지 않는다", () => {
