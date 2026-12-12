@@ -46,7 +46,7 @@ const pasteOutcome: ParseOutcome = {
     url: null,
     source: "manual",
     title: "프론트엔드 개발자",
-    company: "토스",
+    company: "가나다컴퍼니",
     deadline: null,
     isRolling: false,
     requiredSkills: ["TypeScript"],

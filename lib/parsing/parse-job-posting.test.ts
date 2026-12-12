@@ -18,7 +18,7 @@ const page = {
 
 const completeMetadata = {
   title: "프론트엔드 개발자",
-  company: "토스",
+  company: "가나다컴퍼니",
   deadline: "2026-09-30",
   requiredSkills: ["TypeScript"],
   isRolling: false,
@@ -81,7 +81,7 @@ describe("parseJobPosting", () => {
     expect(outcome).toMatchObject({ kind: "filled", method: "jsonld" });
     expect(outcome.result).toMatchObject({
       title: "프론트엔드 개발자",
-      company: "토스",
+      company: "가나다컴퍼니",
       deadline: "2026-09-30",
       requiredSkills: ["TypeScript"],
       strategy: "jsonld",
@@ -162,7 +162,7 @@ describe("parseJobPosting", () => {
       async () => ({
         // 1단계가 이미 얻은 제목을 LLM이 다르게 말해도 1단계 값을 유지한다.
         title: "엉뚱한 제목",
-        company: "토스",
+        company: "가나다컴퍼니",
         deadline: "2026-10-15",
         requiredSkills: ["React", "Next.js"],
       }),
@@ -191,7 +191,7 @@ describe("parseJobPosting", () => {
     expect(outcome).toMatchObject({ kind: "filled", method: "llm" });
     expect(outcome.result).toMatchObject({
       title: "프론트엔드 개발자",
-      company: "토스",
+      company: "가나다컴퍼니",
       deadline: "2026-10-15",
       requiredSkills: ["React", "Next.js"],
       strategy: "llm",
@@ -271,7 +271,7 @@ describe("parseJobPosting", () => {
     expect(outcome).toMatchObject({ kind: "filled", method: "og" });
     expect(outcome.result).toMatchObject({
       title: "프론트엔드 개발자",
-      company: "토스",
+      company: "가나다컴퍼니",
       strategy: "og",
       missing: ["requiredSkills"],
     });
@@ -382,7 +382,7 @@ describe("parseJobPosting", () => {
           extractMetadata: () => ogTitleOnly,
           extractWithClaude: async () => ({
             title: null,
-            company: "토스",
+            company: "가나다컴퍼니",
             deadline: null,
             requiredSkills: [],
           }),

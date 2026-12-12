@@ -10,7 +10,7 @@ const row: JobPostingRow = {
   id: "11111111-1111-1111-1111-111111111111",
   user_id: "22222222-2222-2222-2222-222222222222",
   url: "https://www.wanted.co.kr/wd/12345",
-  company: "토스",
+  company: "가나다컴퍼니",
   title: "프론트엔드 개발자",
   deadline: "2026-09-30",
   required_skills: ["TypeScript", "React"],
@@ -32,7 +32,7 @@ describe("toJobPosting", () => {
       id: row.id,
       userId: row.user_id,
       url: row.url,
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "프론트엔드 개발자",
       deadline: "2026-09-30",
       isRolling: false,
@@ -65,10 +65,13 @@ describe("toJobPostingUpdate", () => {
 describe("jobPostingInputSchema", () => {
   it("최소 필드만 주면 기본값을 채운다", () => {
     expect(
-      jobPostingInputSchema.parse({ company: "토스", title: "FE 개발자" }),
+      jobPostingInputSchema.parse({
+        company: "가나다컴퍼니",
+        title: "FE 개발자",
+      }),
     ).toEqual({
       url: null,
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "FE 개발자",
       deadline: null,
       isRolling: false,
@@ -94,17 +97,20 @@ describe("jobPostingInputSchema", () => {
 
   it("URL이 null이면 정규화를 건너뛴다", () => {
     expect(
-      jobPostingInputSchema.parse({ company: "토스", title: "FE" }).url,
+      jobPostingInputSchema.parse({ company: "가나다컴퍼니", title: "FE" }).url,
     ).toBe(null);
     expect(
-      jobPostingInputSchema.parse({ company: "토스", title: "FE", url: null })
-        .url,
+      jobPostingInputSchema.parse({
+        company: "가나다컴퍼니",
+        title: "FE",
+        url: null,
+      }).url,
     ).toBe(null);
   });
 
   it("마감일을 넣으면 상시채용을 끈다", () => {
     const result = jobPostingInputSchema.parse({
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "FE 개발자",
       deadline: "2026-09-30",
       isRolling: true,
@@ -114,7 +120,7 @@ describe("jobPostingInputSchema", () => {
 
   it("마감일이 없으면 상시채용을 그대로 둔다", () => {
     const result = jobPostingInputSchema.parse({
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "FE 개발자",
       isRolling: true,
     });
@@ -123,7 +129,7 @@ describe("jobPostingInputSchema", () => {
 
   it("잘못된 마감일 형식을 거부한다", () => {
     const result = jobPostingInputSchema.safeParse({
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "FE 개발자",
       deadline: "2026/09/30",
     });

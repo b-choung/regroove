@@ -46,7 +46,7 @@ describe("JobPostingForm", () => {
   it("기술스택은 쉼표로 나누고, 빈 선택 항목은 null로 보낸다", async () => {
     const { onSubmit, user } = renderForm();
 
-    await user.type(screen.getByLabelText("회사명"), "토스");
+    await user.type(screen.getByLabelText("회사명"), "가나다컴퍼니");
     await user.type(screen.getByLabelText(/공고 제목/), "프론트엔드 개발자");
     await user.type(
       screen.getByLabelText(/기술스택/),
@@ -56,7 +56,7 @@ describe("JobPostingForm", () => {
 
     expect(onSubmit).toHaveBeenCalledWith({
       url: null,
-      company: "토스",
+      company: "가나다컴퍼니",
       title: "프론트엔드 개발자",
       deadline: null,
       isRolling: false,
@@ -70,7 +70,7 @@ describe("JobPostingForm", () => {
   it("URL 형식이 아니면 제출을 막는다", async () => {
     const { onSubmit, user } = renderForm();
 
-    await user.type(screen.getByLabelText("회사명"), "토스");
+    await user.type(screen.getByLabelText("회사명"), "가나다컴퍼니");
     await user.type(screen.getByLabelText(/공고 제목/), "FE 개발자");
     await user.type(screen.getByLabelText(/공고 URL/), "wanted.co.kr/wd/12345");
     await user.click(screen.getByRole("button", { name: "저장" }));

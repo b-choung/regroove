@@ -13,7 +13,7 @@ const jobPostings: JobPosting[] = [
     id: "11111111-1111-1111-1111-111111111111",
     userId: "99999999-9999-9999-9999-999999999999",
     url: "https://www.wanted.co.kr/wd/12345",
-    company: "토스",
+    company: "가나다컴퍼니",
     title: "프론트엔드 개발자",
     deadline: "2026-09-30",
     isRolling: false,
@@ -32,7 +32,7 @@ const jobPostings: JobPosting[] = [
     id: "22222222-2222-2222-2222-222222222222",
     userId: "99999999-9999-9999-9999-999999999999",
     url: null,
-    company: "카카오",
+    company: "나래소프트",
     title: "웹 프론트엔드",
     deadline: null,
     isRolling: true,
@@ -117,7 +117,7 @@ describe("JobPostingBoard", () => {
     const interview = screen.getByRole("region", { name: /면접/ });
 
     expect(interested).toHaveTextContent("프론트엔드 개발자");
-    expect(interested).toHaveTextContent("토스");
+    expect(interested).toHaveTextContent("가나다컴퍼니");
     expect(interview).toHaveTextContent("웹 프론트엔드");
     expect(interested).not.toHaveTextContent("웹 프론트엔드");
   });
@@ -173,14 +173,16 @@ describe("JobPostingBoard", () => {
     // 카드 본문 버튼과 드래그 손잡이가 둘 다 카드 제목을 이름에 담고 있어
     // 정확한 이름으로 구분한다.
     await user.click(
-      await screen.findByRole("button", { name: "토스 프론트엔드 개발자" }),
+      await screen.findByRole("button", {
+        name: "가나다컴퍼니 프론트엔드 개발자",
+      }),
     );
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("공고 상세");
-    expect(dialog).toHaveTextContent("토스 · 프론트엔드 개발자");
+    expect(dialog).toHaveTextContent("가나다컴퍼니 · 프론트엔드 개발자");
     await waitFor(() =>
-      expect(screen.getByLabelText("회사명")).toHaveValue("토스"),
+      expect(screen.getByLabelText("회사명")).toHaveValue("가나다컴퍼니"),
     );
   });
 
@@ -197,7 +199,7 @@ describe("JobPostingBoard", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("공고를 삭제할까요?");
-    expect(dialog).toHaveTextContent("토스 · 프론트엔드 개발자");
+    expect(dialog).toHaveTextContent("가나다컴퍼니 · 프론트엔드 개발자");
 
     await user.click(within(dialog).getByRole("button", { name: "삭제" }));
 
@@ -240,7 +242,9 @@ describe("JobPostingBoard", () => {
     const user = renderBoard();
 
     await user.click(
-      await screen.findByRole("button", { name: "토스 프론트엔드 개발자" }),
+      await screen.findByRole("button", {
+        name: "가나다컴퍼니 프론트엔드 개발자",
+      }),
     );
 
     expect(await screen.findByText("1차 면접 9/15 14:00")).toBeInTheDocument();

@@ -24,7 +24,7 @@ function clock() {
 
 const extraction = {
   title: "프론트엔드 개발자",
-  company: "토스",
+  company: "가나다컴퍼니",
   deadline: "2027-03-31",
   requiredSkills: ["TypeScript", "React"],
 };
@@ -47,7 +47,7 @@ describe("parsePastedText", () => {
     expect(outcome).toMatchObject({ kind: "filled", method: "paste" });
     expect(outcome.result).toMatchObject({
       title: "프론트엔드 개발자",
-      company: "토스",
+      company: "가나다컴퍼니",
       deadline: "2027-03-31",
       requiredSkills: ["TypeScript", "React"],
       strategy: "paste",
