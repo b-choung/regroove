@@ -11,6 +11,7 @@ function jobPosting(
     company: "회사",
     title: "공고",
     deadline: null,
+    isRolling: false,
     requiredSkills: [],
     status: "interested",
     source: "manual",

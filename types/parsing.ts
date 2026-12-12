@@ -14,14 +14,15 @@ export const parseRequestSchema = z.object({
 
 /**
  * 자동으로 값을 채워낸 단계. 폴백 체인의 순서와 같다.
+ * - site: 사이트 전용 파서가 페이지 안의 구조화 데이터에서 직접 읽음 (원티드·리멤버)
  * - jsonld: schema.org JobPosting 구조체 (마감일·기술스택까지 한 번에 나오는 유일한 경로)
  * - og: OG 메타태그 (대개 제목만 나와 llm으로 내려간다)
  * - llm: 메타데이터가 부족해 Claude로 본문에서 추출
  *
- * 사이트별 파서를 1단계 앞에 추가하면 여기 맨 앞에 값을 넣는다.
- * DB 제약(`parse_method`)도 같이 넓혀야 한다.
+ * 배열 순서가 곧 시도 순서다. 사이트별 파서를 더 추가해도 여기 맨 앞에 둔다.
+ * DB 제약(`parse_method`)도 같이 넓혀야 한다. (0004 참고)
  */
-export const METADATA_METHODS = ["jsonld", "og"] as const;
+export const METADATA_METHODS = ["site", "jsonld", "og"] as const;
 export type MetadataMethod = (typeof METADATA_METHODS)[number];
 
 export const AUTO_PARSE_METHODS = [...METADATA_METHODS, "llm"] as const;
@@ -35,7 +36,8 @@ export const PARSE_STRATEGIES = [...AUTO_PARSE_METHODS, "manual"] as const;
 export type ParseStrategy = (typeof PARSE_STRATEGIES)[number];
 
 /**
- * DB에 기록하는 단계. 자동 단계 + 수동 입력 두 갈래다.
+ * DB에 기록하는 단계. 자동 단계 + 붙여넣기 + 수동 입력 두 갈래다.
+ * - paste: 사용자가 붙여넣은 본문만으로 추출. 외부 사이트에 요청하지 않는다.
  * - manual_after_fail: URL 파싱을 시도했지만 실패해서 직접 입력
  * - manual_direct: 처음부터 URL 없이 직접 입력
  *
@@ -44,6 +46,7 @@ export type ParseStrategy = (typeof PARSE_STRATEGIES)[number];
  */
 export const PARSE_METHODS = [
   ...AUTO_PARSE_METHODS,
+  "paste",
   "manual_after_fail",
   "manual_direct",
 ] as const;

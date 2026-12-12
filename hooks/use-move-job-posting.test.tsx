@@ -24,6 +24,7 @@ const card = (id: string, position: number, status: JobPosting["status"]) => ({
   company: "회사",
   title: `공고 ${id}`,
   deadline: null,
+  isRolling: false,
   requiredSkills: [],
   status,
   source: "manual" as const,

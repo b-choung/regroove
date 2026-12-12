@@ -25,11 +25,36 @@ const POSITION_STEP = 1024;
 /** Postgres unique_violation. (user_id, url) 유니크 인덱스에 걸릴 때 쓴다. */
 const UNIQUE_VIOLATION = "23505";
 
+/**
+ * Postgres check_violation + 걸린 제약 이름.
+ *
+ * supabase-js의 PostgrestError에는 constraint 필드가 없어서 메시지로 가려낸다.
+ * ("... violates check constraint \"job_postings_is_rolling_check\"")
+ * job_postings에는 check 제약이 여럿이라(parse_method 등) 코드만 보고
+ * 뭉뚱그리면 서버 쪽 버그를 사용자 안내로 둔갑시키게 된다.
+ */
+const CHECK_VIOLATION = "23514";
+const IS_ROLLING_CONSTRAINT = "job_postings_is_rolling_check";
+
 /** 같은 URL의 공고가 이미 저장돼 있을 때. */
 export class DuplicateUrlError extends Error {
   constructor() {
     super("이미 저장한 공고 URL입니다.");
     this.name = "DuplicateUrlError";
+  }
+}
+
+/**
+ * 마감일과 상시채용을 동시에 넣으려 한 경우.
+ *
+ * 폼을 거치면 스키마가 먼저 정리하므로 여기까지 오지 않는다. API를 직접
+ * 호출해 상시채용만 켠 PATCH가 이미 마감일이 있는 행에 닿으면 DB가 막는데,
+ * 그걸 500으로 흘려보내지 않고 고칠 수 있는 안내로 바꾼다.
+ */
+export class RollingWithDeadlineError extends Error {
+  constructor() {
+    super("마감일이 있는 공고는 상시채용으로 표시할 수 없습니다.");
+    this.name = "RollingWithDeadlineError";
   }
 }
 
@@ -157,6 +182,13 @@ async function nextPosition(
   return (data?.position ?? 0) + POSITION_STEP;
 }
 
-function asDomainError(error: { code?: string }): unknown {
-  return error.code === UNIQUE_VIOLATION ? new DuplicateUrlError() : error;
+function asDomainError(error: { code?: string; message?: string }): unknown {
+  if (error.code === UNIQUE_VIOLATION) return new DuplicateUrlError();
+  if (
+    error.code === CHECK_VIOLATION &&
+    error.message?.includes(IS_ROLLING_CONSTRAINT)
+  ) {
+    return new RollingWithDeadlineError();
+  }
+  return error;
 }

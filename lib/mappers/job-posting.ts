@@ -21,6 +21,7 @@ export function toJobPosting(row: JobPostingRow): JobPosting {
     company: row.company,
     title: row.title,
     deadline: row.deadline,
+    isRolling: row.is_rolling,
     requiredSkills: row.required_skills,
     status: row.status,
     source: row.source,
@@ -53,6 +54,7 @@ export function toJobPostingInsert(
     company: input.company,
     title: input.title,
     deadline: input.deadline,
+    is_rolling: input.isRolling,
     required_skills: input.requiredSkills,
     status: input.status,
     source: input.source,
@@ -76,6 +78,7 @@ export function toJobPostingUpdate(
   if (patch.company !== undefined) row.company = patch.company;
   if (patch.title !== undefined) row.title = patch.title;
   if (patch.deadline !== undefined) row.deadline = patch.deadline;
+  if (patch.isRolling !== undefined) row.is_rolling = patch.isRolling;
   if (patch.requiredSkills !== undefined)
     row.required_skills = patch.requiredSkills;
   if (patch.status !== undefined) row.status = patch.status;

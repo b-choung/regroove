@@ -17,7 +17,12 @@ export type JobStatusRow =
   | "interview"
   | "result";
 
-export type JobSourceRow = "saramin" | "wanted" | "jobplanet" | "manual";
+/**
+ * 사람인·잡플래닛은 자동 파싱 대상에서 빠졌지만 값은 남아 있다.
+ * (기존 행이 쓰고 있고, enum은 값 삭제 DDL이 없다 - 0004 주석 참고)
+ */
+export type JobSourceRow =
+  "saramin" | "wanted" | "jobplanet" | "remember" | "manual";
 
 /**
  * 파싱 측정 컬럼은 Postgres enum이 아니라 text + check 제약이다.
@@ -26,16 +31,23 @@ export type JobSourceRow = "saramin" | "wanted" | "jobplanet" | "manual";
  * 좁힌다. DB가 거부하는 값을 타입이 먼저 막아주는 건 동일하다.
  */
 export type ParseMethodRow =
-  "jsonld" | "og" | "llm" | "manual_after_fail" | "manual_direct";
+  | "site"
+  | "jsonld"
+  | "og"
+  | "llm"
+  | "paste"
+  | "manual_after_fail"
+  | "manual_direct";
 
 export type ParseFailureReasonRow =
   "fetch_failed" | "llm_not_configured" | "llm_failed" | "llm_empty";
 
 /** parse_attempts.method. 수동 입력이 두 갈래로 갈리기 전 단계라 'manual' 하나다. */
-export type ParseAttemptMethodRow = "jsonld" | "og" | "llm" | "manual";
+export type ParseAttemptMethodRow =
+  "site" | "jsonld" | "og" | "llm" | "paste" | "manual";
 
-/** 1단계(JSON-LD/OG) 결과. LLM 단계가 없는 값이다. */
-export type MetadataMethodRow = "jsonld" | "og";
+/** 1단계(사이트 전용 파서 / JSON-LD / OG) 결과. LLM 단계가 없는 값이다. */
+export type MetadataMethodRow = "site" | "jsonld" | "og";
 
 /**
  * Row 타입은 interface가 아니라 type alias로 선언한다.
@@ -50,6 +62,8 @@ export type JobPostingRow = {
   company: string;
   title: string;
   deadline: string | null;
+  /** 마감일 없음이 확인된 공고. deadline이 null일 때만 true일 수 있다. */
+  is_rolling: boolean;
   required_skills: string[];
   status: JobStatusRow;
   source: JobSourceRow;
@@ -66,7 +80,8 @@ export type JobPostingRow = {
 export type ParseAttemptRow = {
   id: string;
   user_id: string;
-  url: string;
+  /** 붙여넣기 등록(method='paste')은 URL 없이도 가능해 null일 수 있다. */
+  url: string | null;
   source: JobSourceRow;
   method: ParseAttemptMethodRow;
   duration_ms: number;

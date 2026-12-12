@@ -9,6 +9,7 @@ import {
 } from "@/lib/api/http";
 import {
   DuplicateUrlError,
+  RollingWithDeadlineError,
   deleteJobPosting,
   findJobPosting,
   updateJobPosting,
@@ -77,6 +78,9 @@ export async function PATCH(
   } catch (error) {
     if (error instanceof DuplicateUrlError) {
       return apiError(409, "duplicate_url", error.message);
+    }
+    if (error instanceof RollingWithDeadlineError) {
+      return apiError(422, "invalid_request", error.message);
     }
     return internalError(`PATCH /api/job-postings/${id}`, error);
   }
