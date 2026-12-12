@@ -61,3 +61,22 @@ alter table public.parse_attempts
 
 comment on column public.parse_attempts.url is
   '파싱을 시도한 URL. 붙여넣기 등록(method=paste)은 URL 없이도 가능해 null일 수 있다.';
+
+-- ---------------------------------------------------------------------------
+-- parse_attempts.metadata_method
+-- ---------------------------------------------------------------------------
+-- 0003에서 ('jsonld', 'og')만 허용하게 만든 제약이다. 사이트 전용 파서도
+-- 1단계이므로 'site'를 넣지 않으면, 원티드·리멤버 파싱 기록이 전부 insert에서
+-- 막힌다. (recordParseAttempt가 diagnostics.metadataMethod를 그대로 적는다)
+--
+-- 'paste'는 넣지 않는다. 붙여넣기는 1단계(구조화 메타데이터) 자체를 거치지
+-- 않아서 metadata_method가 null이다. 여기에 값을 넣는 순간 "1단계가 뭘 해냈나"를
+-- 묻는 컬럼에 1단계를 거치지도 않은 경로가 섞인다.
+alter table public.parse_attempts
+  drop constraint parse_attempts_metadata_method_check,
+  add constraint parse_attempts_metadata_method_check check (
+    metadata_method in ('site', 'jsonld', 'og')
+  );
+
+comment on column public.parse_attempts.metadata_method is
+  '1단계(사이트 전용 파서/JSON-LD/OG) 결과. 아무것도 못 찾았거나 1단계를 거치지 않았으면(붙여넣기) null.';
