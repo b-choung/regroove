@@ -12,6 +12,7 @@ const parsed: ParsedJobPosting = {
   title: "프론트엔드 개발자",
   company: "토스",
   deadline: null,
+  isRolling: true,
   requiredSkills: ["TypeScript", "React"],
   rawContent: "공고 본문",
   strategy: "llm",

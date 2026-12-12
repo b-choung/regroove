@@ -98,6 +98,8 @@ export interface ParsedJobPosting {
   /** ISO date (YYYY-MM-DD) */
   deadline: string | null;
   requiredSkills: string[];
+  /** 마감일 없이 모집 중인 공고. deadline이 있으면 항상 false다. */
+  isRolling: boolean;
   /** 파싱한 본문 텍스트. 저장해 두면 나중에 다시 긁지 않고 재추출할 수 있다. */
   rawContent: string | null;
   strategy: ParseStrategy;

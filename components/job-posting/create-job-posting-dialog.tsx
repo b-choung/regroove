@@ -51,19 +51,26 @@ export function CreateJobPostingDialog() {
 
   /** 자동으로 채운 값만 덮어쓰고, 사용자가 이미 입력한 값은 남긴다. */
   function handleImported({ parsed: result, parseId: id }: ParseResponse) {
-    setValues((previous) => ({
-      ...previous,
-      url: result.url,
-      title: result.title ?? previous.title,
-      company: result.company ?? previous.company,
-      deadline: result.deadline ?? previous.deadline,
-      requiredSkills:
-        result.requiredSkills.length > 0
-          ? result.requiredSkills.join(", ")
-          : previous.requiredSkills,
-      source: result.source,
-      rawContent: result.rawContent ?? previous.rawContent,
-    }));
+    setValues((previous) => {
+      const deadline = result.deadline ?? previous.deadline;
+
+      return {
+        ...previous,
+        url: result.url,
+        title: result.title ?? previous.title,
+        company: result.company ?? previous.company,
+        deadline,
+        // 사용자가 먼저 적어 둔 마감일이 남아 있으면 상시채용이 될 수 없다.
+        // (스키마도 같은 정리를 하지만, 그전까지 화면에 모순된 상태가 보인다)
+        isRolling: deadline ? false : result.isRolling,
+        requiredSkills:
+          result.requiredSkills.length > 0
+            ? result.requiredSkills.join(", ")
+            : previous.requiredSkills,
+        source: result.source,
+        rawContent: result.rawContent ?? previous.rawContent,
+      };
+    });
     setParsed(result);
     setParseId(id);
   }
