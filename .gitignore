@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# serena MCP (코드 분석 도구가 만드는 로컬 설정·캐시)
+.serena/
