@@ -8,6 +8,7 @@ import {
   type JobPostingFormValues,
 } from "@/components/job-posting/job-posting-form";
 import { ParseNotice } from "@/components/job-posting/parse-notice";
+import { TextImport } from "@/components/job-posting/text-import";
 import { UrlImport } from "@/components/job-posting/url-import";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,8 @@ export function CreateJobPostingDialog() {
    * manual_direct가 아니라 manual_after_fail로 남는다.
    */
   const [parseId, setParseId] = useState<string | null>(null);
+  /** 지원하지 않는 사이트 URL. 값이 있으면 붙여넣기 입력을 열어 채워 둔다. */
+  const [unsupportedUrl, setUnsupportedUrl] = useState<string | null>(null);
 
   function handleOpenChange(open: boolean) {
     if (open) return;
@@ -47,6 +50,7 @@ export function CreateJobPostingDialog() {
     setValues(toFormValues());
     setParsed(null);
     setParseId(null);
+    setUnsupportedUrl(null);
   }
 
   /** 자동으로 채운 값만 덮어쓰고, 사용자가 이미 입력한 값은 남긴다. */
@@ -56,7 +60,8 @@ export function CreateJobPostingDialog() {
 
       return {
         ...previous,
-        url: result.url,
+        // 붙여넣기 등록은 URL이 없을 수 있다. 그때 사용자가 적어 둔 값을 지우지 않는다.
+        url: result.url ?? previous.url,
         title: result.title ?? previous.title,
         company: result.company ?? previous.company,
         deadline,
@@ -97,11 +102,16 @@ export function CreateJobPostingDialog() {
         <DialogHeader>
           <DialogTitle>공고 추가</DialogTitle>
           <DialogDescription>
-            URL을 붙여넣어 자동으로 채우거나, 직접 입력해 저장합니다.
+            URL이나 공고 내용을 붙여넣어 자동으로 채우거나, 직접 입력해
+            저장합니다.
           </DialogDescription>
         </DialogHeader>
 
-        <UrlImport onImported={handleImported} />
+        <UrlImport
+          onImported={handleImported}
+          onUnsupported={setUnsupportedUrl}
+        />
+        <TextImport openWithUrl={unsupportedUrl} onImported={handleImported} />
         {parsed && <ParseNotice parsed={parsed} />}
 
         <JobPostingForm

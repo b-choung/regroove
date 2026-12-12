@@ -237,7 +237,10 @@ function fillGaps(
  * 남겨 두면 2단계(Claude)에 없는 날짜를 묻고, 폼에서도 "마감일을 입력하세요"라고
  * 조르게 된다. 채우는 순간 DB check 제약이 상시채용과 충돌하기까지 한다.
  */
-function missingFields(fields: KnownFields, isRolling: boolean): ParsedField[] {
+export function missingFields(
+  fields: KnownFields,
+  isRolling: boolean,
+): ParsedField[] {
   return PARSED_FIELDS.filter((field) => {
     if (field === "requiredSkills") return fields.requiredSkills.length === 0;
     if (field === "deadline") return !isRolling && fields.deadline === null;

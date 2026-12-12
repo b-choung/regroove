@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     return apiError(
       422,
       "unsupported_site",
-      "이 사이트의 공고는 자동으로 가져올 수 없어요. 공고 내용을 직접 입력해 주세요.",
+      "이 사이트의 공고는 자동으로 가져올 수 없어요. 공고 내용을 붙여넣어 주세요.",
     );
   }
 

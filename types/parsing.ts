@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { normalizeJobUrl } from "@/lib/parsing/url";
-import type { JobSource } from "@/types/job-posting";
+import { RAW_CONTENT_MAX, type JobSource } from "@/types/job-posting";
 
 /**
  * URL 파싱 결과 계약. (API Route ↔ 클라이언트 공용)
@@ -16,19 +16,53 @@ export const parseRequestSchema = z.object({
 });
 
 /**
+ * 공고 내용 붙여넣기 요청. 서버는 어떤 사이트에도 접근하지 않는다.
+ *
+ * 길이 상한이 raw_content와 같은 값인 이유: 붙여넣은 원문이 그대로 저장되므로,
+ * 여기서 통과한 값은 저장 스키마도 통과해야 한다. 초과분을 잘라내지 않고
+ * 거절하는 이유는 잘린 줄 모르고 저장하면 공고 본문이 조용히 사라지기 때문이다.
+ */
+export const parseTextRequestSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, "공고 내용을 붙여넣어 주세요.")
+    .max(
+      RAW_CONTENT_MAX,
+      `공고 내용이 너무 깁니다. ${RAW_CONTENT_MAX.toLocaleString()}자 이내로 줄여주세요.`,
+    ),
+  /** 공고 원문 URL. 선택 입력이고, 저장만 할 뿐 가져오지 않는다. */
+  url: z
+    .string()
+    .url("올바른 URL이 아닙니다.")
+    .transform(normalizeJobUrl)
+    .nullable()
+    .default(null),
+});
+
+/**
  * 자동으로 값을 채워낸 단계. 폴백 체인의 순서와 같다.
  * - site: 사이트 전용 파서가 페이지 안의 구조화 데이터에서 직접 읽음 (원티드·리멤버)
  * - jsonld: schema.org JobPosting 구조체 (마감일·기술스택까지 한 번에 나오는 유일한 경로)
  * - og: OG 메타태그 (대개 제목만 나와 llm으로 내려간다)
  * - llm: 메타데이터가 부족해 Claude로 본문에서 추출
+ * - paste: 사용자가 붙여넣은 본문에서 Claude로 추출 (URL 체인 밖의 별도 경로)
  *
- * 배열 순서가 곧 시도 순서다. 사이트별 파서를 더 추가해도 여기 맨 앞에 둔다.
- * DB 제약(`parse_method`)도 같이 넓혀야 한다. (0004 참고)
+ * METADATA_METHODS의 순서가 곧 1단계의 시도 순서다. 사이트별 파서를 더 추가해도
+ * 여기 맨 앞에 둔다. DB 제약(`parse_method`·`metadata_method`)도 같이 넓혀야
+ * 한다. (0004 참고)
+ *
+ * paste가 METADATA_METHODS에 없는 이유: 1단계(구조화 메타데이터)를 거치지 않아
+ * metadata_method가 null이다. DB의 metadata_method CHECK도 paste를 받지 않는다.
  */
 export const METADATA_METHODS = ["site", "jsonld", "og"] as const;
 export type MetadataMethod = (typeof METADATA_METHODS)[number];
 
-export const AUTO_PARSE_METHODS = [...METADATA_METHODS, "llm"] as const;
+export const AUTO_PARSE_METHODS = [
+  ...METADATA_METHODS,
+  "llm",
+  "paste",
+] as const;
 export type AutoParseMethod = (typeof AUTO_PARSE_METHODS)[number];
 
 /**
@@ -39,8 +73,7 @@ export const PARSE_STRATEGIES = [...AUTO_PARSE_METHODS, "manual"] as const;
 export type ParseStrategy = (typeof PARSE_STRATEGIES)[number];
 
 /**
- * DB에 기록하는 단계. 자동 단계 + 붙여넣기 + 수동 입력 두 갈래다.
- * - paste: 사용자가 붙여넣은 본문만으로 추출. 외부 사이트에 요청하지 않는다.
+ * DB에 기록하는 단계. 자동 단계 + 수동 입력 두 갈래다.
  * - manual_after_fail: URL 파싱을 시도했지만 실패해서 직접 입력
  * - manual_direct: 처음부터 URL 없이 직접 입력
  *
@@ -49,7 +82,6 @@ export type ParseStrategy = (typeof PARSE_STRATEGIES)[number];
  */
 export const PARSE_METHODS = [
   ...AUTO_PARSE_METHODS,
-  "paste",
   "manual_after_fail",
   "manual_direct",
 ] as const;
@@ -91,7 +123,8 @@ export const PARSED_FIELD_LABELS: Record<ParsedField, string> = {
 };
 
 export interface ParsedJobPosting {
-  url: string;
+  /** 붙여넣기 등록은 URL 없이도 가능해 null일 수 있다. */
+  url: string | null;
   source: JobSource;
   title: string | null;
   company: string | null;
@@ -140,7 +173,7 @@ export type ParseOutcome =
  * "2단계를 왜 불렀는지"와 "불러서 뭘 얻었는지"가 남지 않기 때문이다.
  */
 export interface ParseDiagnostics {
-  /** 1단계가 해낸 것. 2단계로 내려가도 보존한다. */
+  /** 1단계가 해낸 것. 2단계로 내려가도 보존한다. 붙여넣기는 null. */
   metadataMethod: MetadataMethod | null;
   /** 1단계 후에도 비어 있던 필드 = 2단계를 부른 이유. */
   missingAfterMetadata: ParsedField[];
