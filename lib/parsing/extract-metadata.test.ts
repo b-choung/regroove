@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { wantedRollingPage } from "./__fixtures__/site-pages";
+import {
+  rememberDatedPage,
+  wantedRollingPage,
+} from "./__fixtures__/site-pages";
 import { extractMetadata, toIsoDate } from "./extract-metadata";
 
 describe("toIsoDate", () => {
@@ -129,5 +132,19 @@ describe("extractMetadata - 사이트 전용 파서 우선", () => {
     expect(result.strategy).toBe("og");
     expect(result.sections).toEqual([]);
     expect(result.isRolling).toBe(false);
+  });
+});
+
+describe("extractMetadata - 마감일 교차 검증", () => {
+  it("리멤버 마감일이 같은 페이지의 JSON-LD validThrough와 일치한다", () => {
+    // 사이트 파서는 endsAt(2027-01-01T00:00+09:00)에서, JSON-LD는
+    // validThrough(2026-12-31)에서 읽는다. 둘이 갈라지면 어느 한쪽이 틀린 거다.
+    const viaSite = extractMetadata(rememberDatedPage, "remember");
+    const viaJsonLd = extractMetadata(rememberDatedPage);
+
+    expect(viaJsonLd.strategy).toBe("jsonld");
+    expect(viaSite.strategy).toBe("site");
+    expect(viaSite.deadline).toBe(viaJsonLd.deadline);
+    expect(viaSite.deadline).toBe("2026-12-31");
   });
 });

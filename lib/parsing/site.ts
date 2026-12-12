@@ -21,7 +21,10 @@ import type { JobSource } from "@/types/job-posting";
 export interface SiteMetadata {
   title: string | null;
   company: string | null;
-  /** 사이트가 준 원본 값. ISO 날짜 변환은 호출부(toIsoDate)가 한다. */
+  /**
+   * 지원 가능한 마지막 날. 사이트마다 끝값의 의미가 달라서 여기서 맞춘다.
+   * (호출부의 toIsoDate가 형식을 한 번 더 정규화하므로 원본 값이어도 된다)
+   */
   deadline: string | null;
   requiredSkills: string[];
   /** 마감일이 없고 사이트가 "모집 중"으로 표시한 공고. */
@@ -79,6 +82,8 @@ function fromWanted(data: unknown): SiteMetadata | null {
   if (!posting) return null;
 
   // due_time은 마감일이 있는 공고에만 들어오고, 상시채용이면 둘 다 null이다.
+  // 리멤버의 endsAt과 달리 23:59:59처럼 포함 끝값으로 보여서 그대로 넘긴다.
+  // (마감일 있는 원티드 공고 표본이 아직 없다 — 생기면 다시 확인할 것)
   const deadline = str(posting.due_time) ?? str(posting.close_time);
 
   return {
@@ -97,7 +102,7 @@ function fromRemember(data: unknown): SiteMetadata | null {
   const posting = findRememberPosting(data);
   if (!posting) return null;
 
-  const deadline = str(posting.endsAt);
+  const deadline = endsAtToDeadline(str(posting.endsAt));
 
   return {
     title: str(posting.title),
@@ -142,6 +147,33 @@ function pickSections(
     const body = typeof posting[key] === "string" ? posting[key].trim() : "";
     return body ? [{ heading, body }] : [];
   });
+}
+
+/** 한국은 서머타임이 없어서 +09:00 고정이다. */
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * 리멤버의 endsAt을 "지원 가능한 마지막 날"로 바꾼다.
+ *
+ * endsAt은 마감 **시각**이고 그 경계는 포함되지 않는다. 관측값
+ * `2027-01-01T00:00+09:00`은 2026-12-31까지 받는다는 뜻이고, 실제로 같은 페이지의
+ * JSON-LD는 validThrough를 2026-12-31로 준다. 우리 deadline은 날짜만 저장하므로
+ * 그대로 넣으면 하루 늦은 마감일로 보인다 — 마감일은 늦게 보이는 쪽이 더 위험하다.
+ *
+ * 1초를 빼는 규칙은 시각이 정확히 00:00:00일 때만 날짜를 옮긴다. 18:00이나
+ * 23:59:59처럼 정각이 아닌 끝값은 1초를 빼도 같은 날에 남으므로 안전하다.
+ */
+function endsAtToDeadline(value: string | null): string | null {
+  if (!value) return null;
+
+  const endsAt = new Date(value);
+  if (Number.isNaN(endsAt.getTime())) return null;
+
+  // UTC 필드를 읽으려고 오프셋을 더한다. 서버 시계가 UTC(Vercel)든 KST(로컬)든
+  // 같은 날짜가 나와야 하므로 toISOString 쪽에 맞춰 계산한다.
+  return new Date(endsAt.getTime() - 1000 + KST_OFFSET_MS)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function dig(root: unknown, ...path: string[]): unknown {

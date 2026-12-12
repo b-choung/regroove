@@ -94,11 +94,33 @@ describe("extractSiteMetadata - 리멤버", () => {
     expect(result?.isRolling).toBe(true);
   });
 
-  it("explicitDue가 true면 endsAt을 마감일로 쓴다", () => {
+  it("endsAt에서 하루 앞선 날짜를 마감일로 쓴다", () => {
     const result = parse(rememberDatedPage, "remember");
 
-    expect(result?.deadline).toBe("2027-01-01T00:00:00.000+09:00");
+    // endsAt은 2027-01-01T00:00+09:00 = "2026-12-31까지 받는다"는 뜻이다.
+    // 그대로 넣으면 하루 늦은 마감일로 보인다.
+    expect(result?.deadline).toBe("2026-12-31");
     expect(result?.isRolling).toBe(false);
+  });
+
+  it("정각이 아닌 마감 시각은 날짜를 옮기지 않는다", () => {
+    // 1초를 빼는 규칙이 00:00:00일 때만 날짜를 바꾸는지 확인한다.
+    // 18:00 마감이면 그날까지 받는 것이므로 같은 날이 나와야 한다.
+    const page = rememberDatedPage.replace(
+      "2027-01-01T00:00:00.000+09:00",
+      "2026-12-31T18:00:00.000+09:00",
+    );
+
+    expect(parse(page, "remember")?.deadline).toBe("2026-12-31");
+  });
+
+  it("endsAt이 날짜 형식이 아니면 마감일을 비운다", () => {
+    const page = rememberDatedPage.replace(
+      "2027-01-01T00:00:00.000+09:00",
+      "상시채용",
+    );
+
+    expect(parse(page, "remember")?.deadline).toBeNull();
   });
 
   it("기술스택을 필드에서 바로 읽는다", () => {

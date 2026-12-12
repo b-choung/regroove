@@ -12,10 +12,16 @@
  *           (TanStack Query dehydration)
  */
 
-function nextDataPage(json: unknown, scriptAttrs = ""): string {
+function nextDataPage(
+  json: unknown,
+  scriptAttrs = "",
+  /** 같은 페이지에 들어 있는 JSON-LD. 마감일 교차 검증에 쓴다. */
+  jsonLd?: unknown,
+): string {
   return `<!DOCTYPE html><html lang="ko"><head>
   <meta property="og:title" content="메타태그 제목" />
   <title>가상 공고</title>
+  ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ""}
 </head><body>
   <div id="__next"><header>네비게이션</header><main>본문 자리</main></div>
   <script id="__NEXT_DATA__" type="application/json"${scriptAttrs}>${JSON.stringify(json)}</script>
@@ -127,34 +133,50 @@ export const rememberRollingPage = nextDataPage({
   },
 });
 
-/** 마감일이 있는 리멤버 공고 (explicitDue=true) */
-export const rememberDatedPage = nextDataPage({
-  props: {
-    pageProps: {
-      dehydratedState: {
-        queries: [
-          {
-            queryKey: ["/job_postings/100004"],
-            state: {
-              data: {
+/**
+ * 마감일이 있는 리멤버 공고 (explicitDue=true).
+ *
+ * endsAt(2027-01-01T00:00+09:00)과 JSON-LD validThrough(2026-12-31)의 관계를
+ * 실제 페이지에서 본 그대로 재현해 둔다. endsAt은 경계를 포함하지 않는
+ * 마감 시각이라, 지원 가능한 마지막 날은 하루 앞이다.
+ */
+export const rememberDatedPage = nextDataPage(
+  {
+    props: {
+      pageProps: {
+        dehydratedState: {
+          queries: [
+            {
+              queryKey: ["/job_postings/100004"],
+              state: {
                 data: {
-                  id: 100004,
-                  title: "데이터 엔지니어 (가상)",
-                  status: "published",
-                  endsAt: "2027-01-01T00:00:00.000+09:00",
-                  explicitDue: true,
-                  qualifications: "• 가상 자격요건",
-                  organization: { name: "가상데이터" },
-                  desiredProfileCondition: { skills: [] },
+                  data: {
+                    id: 100004,
+                    title: "데이터 엔지니어 (가상)",
+                    status: "published",
+                    endsAt: "2027-01-01T00:00:00.000+09:00",
+                    explicitDue: true,
+                    qualifications: "• 가상 자격요건",
+                    organization: { name: "가상데이터" },
+                    desiredProfileCondition: { skills: [] },
+                  },
                 },
               },
             },
-          },
-        ],
+          ],
+        },
       },
     },
   },
-});
+  "",
+  {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    title: "데이터 엔지니어 (가상)",
+    hiringOrganization: { "@type": "Organization", name: "가상데이터" },
+    validThrough: "2026-12-31",
+  },
+);
 
 /** __NEXT_DATA__는 있지만 구조가 바뀐 페이지. 파서는 null을 돌려줘야 한다. */
 export const renamedStructurePage = nextDataPage({
