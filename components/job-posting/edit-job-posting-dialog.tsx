@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { JobPostingContent } from "@/components/job-posting/job-posting-content";
 import {
   JobPostingForm,
   toFormValues,
@@ -105,6 +106,13 @@ export function EditJobPostingDialog() {
 
         {jobPosting && (
           <SkillMatchSummary requiredSkills={jobPosting.requiredSkills} />
+        )}
+
+        {jobPosting && (
+          <JobPostingContent
+            rawContent={jobPosting.rawContent}
+            url={jobPosting.url}
+          />
         )}
 
         {jobPosting && <JobPostingNotes jobPostingId={jobPosting.id} />}

@@ -88,6 +88,8 @@ export function JobPostingCard({
 
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
         <span>{JOB_SOURCE_LABELS[jobPosting.source]}</span>
+        {/* 마감일과 배타적이라(DB check 제약) 둘이 같이 뜨는 일은 없다. */}
+        {jobPosting.isRolling && <span>상시채용</span>}
         {jobPosting.deadline && (
           <DeadlineText
             deadline={jobPosting.deadline}

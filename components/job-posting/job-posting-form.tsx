@@ -287,20 +287,32 @@ export function JobPostingForm({
         />
       </Field>
 
-      <Field
-        id={fieldId("rawContent")}
-        label="공고 원문 / 메모"
-        error={fieldError("rawContent")}
-        hint="3주차 자동 파싱이 실패할 때 원문을 붙여 두면 스킬 추출에 쓴다."
-        optional
-      >
-        <Textarea
-          id={fieldId("rawContent")}
-          value={values.rawContent}
-          onChange={(event) => update("rawContent", event.target.value)}
-          rows={4}
-        />
-      </Field>
+      {/*
+        원문은 읽기 좋은 형태로 아래 JobPostingContent가 따로 보여준다. 여기 칸은
+        고쳐야 할 때만 열면 되는데, 수천 자짜리 textarea가 펼쳐져 있으면 저장
+        버튼까지 한참 스크롤해야 한다. details는 상태 관리 없이 네이티브로 접힌다.
+      */}
+      <details>
+        <summary className="cursor-pointer text-caption text-muted-foreground hover:text-foreground">
+          공고 원문 / 메모 직접 고치기
+        </summary>
+        <div className="mt-2">
+          <Field
+            id={fieldId("rawContent")}
+            label="공고 원문 / 메모"
+            error={fieldError("rawContent")}
+            hint="자동 파싱이 실패하면 원문을 붙여 두면 스킬 추출에 쓴다."
+            optional
+          >
+            <Textarea
+              id={fieldId("rawContent")}
+              value={values.rawContent}
+              onChange={(event) => update("rawContent", event.target.value)}
+              rows={4}
+            />
+          </Field>
+        </div>
+      </details>
     </form>
   );
 }

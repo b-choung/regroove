@@ -35,7 +35,7 @@ const jobPostings: JobPosting[] = [
     company: "카카오",
     title: "웹 프론트엔드",
     deadline: null,
-    isRolling: false,
+    isRolling: true,
     requiredSkills: [],
     status: "interview",
     source: "saramin",
@@ -120,6 +120,18 @@ describe("JobPostingBoard", () => {
     expect(interested).toHaveTextContent("토스");
     expect(interview).toHaveTextContent("웹 프론트엔드");
     expect(interested).not.toHaveTextContent("웹 프론트엔드");
+  });
+
+  it("상시채용 공고는 마감일 대신 상시채용으로 표시한다", async () => {
+    renderBoard();
+
+    const interview = await screen.findByRole("region", { name: /면접/ });
+    const interested = screen.getByRole("region", { name: /관심/ });
+
+    expect(interview).toHaveTextContent("상시채용");
+    // 마감일이 있는 공고에는 붙지 않는다 (둘은 배타적이다).
+    expect(interested).not.toHaveTextContent("상시채용");
+    expect(interested).toHaveTextContent("마감 2026-09-30");
   });
 
   it("카드마다 드래그 손잡이를 제공한다", async () => {

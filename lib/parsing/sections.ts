@@ -25,3 +25,97 @@ export function sectionsToText(sections: readonly ContentSection[]): string {
     .map(({ heading, body }) => `${SECTION_PREFIX}${heading}\n${body}`)
     .join("\n\n");
 }
+
+/**
+ * 저장된 본문을 다시 섹션으로 나눈다. (sectionsToText의 역)
+ *
+ * 섹션 제목이 하나도 없는 본문 — 붙여넣기로 등록했거나, 사이트 파서가 생기기
+ * 전에 저장된 행 — 은 제목 없는 섹션 하나로 돌려준다. 그래야 기존 공고도
+ * 그대로 보인다.
+ */
+export function parseSections(text: string): ContentSection[] {
+  const sections: ContentSection[] = [];
+  let current: ContentSection | null = null;
+
+  for (const line of text.split("\n")) {
+    if (line.startsWith(SECTION_PREFIX)) {
+      current = { heading: line.slice(SECTION_PREFIX.length).trim(), body: "" };
+      sections.push(current);
+      continue;
+    }
+
+    if (!current) {
+      current = { heading: "", body: "" };
+      sections.push(current);
+    }
+
+    current.body = current.body ? `${current.body}\n${line}` : line;
+  }
+
+  return sections
+    .map((section) => ({ ...section, body: trimBlankLines(section.body) }))
+    .filter((section) => section.heading || section.body);
+}
+
+/**
+ * 앞뒤의 빈 줄만 떼고 줄머리 들여쓰기는 남긴다.
+ *
+ * trim()을 쓰면 첫 줄의 들여쓰기까지 사라진다. 원티드 공고는 목록 아래 이어지는
+ * 설명을 공백으로 들여써서 계층을 표현하므로, 그걸 지우면 구조가 무너진다.
+ */
+function trimBlankLines(text: string): string {
+  return text.replace(/^(?:[ \t]*\n)+/, "").replace(/\s+$/, "");
+}
+
+/** 섹션 본문 한 덩어리. 줄머리 기호로 시작하는 줄이 모이면 목록이 된다. */
+export type ContentBlock =
+  { kind: "list"; items: string[] } | { kind: "text"; text: string };
+
+/** 줄머리 기호. 두 사이트 모두 •를 쓰지만 사람이 붙여넣는 본문은 제각각이다. */
+const BULLET = /^\s*[•·▪◦‣\-*]\s+/;
+
+/**
+ * 섹션 본문을 목록과 문단으로 나눈다.
+ *
+ * 공백을 압축하지 않는다. 줄바꿈과 들여쓰기가 공고 본문 구조의 전부라서,
+ * 한 줄로 합치면 화면에서 되살릴 수 없다.
+ */
+export function toBlocks(body: string): ContentBlock[] {
+  const blocks: ContentBlock[] = [];
+  let items: string[] = [];
+  let lines: string[] = [];
+
+  const flushList = () => {
+    if (items.length > 0) blocks.push({ kind: "list", items });
+    items = [];
+  };
+  const flushText = () => {
+    // join 결과를 trim 하지 않는다. 빈 줄은 아래에서 이미 걸러지므로 남는 건
+    // 들여쓰기뿐이고, 그건 본문 구조다.
+    if (lines.length > 0) blocks.push({ kind: "text", text: lines.join("\n") });
+    lines = [];
+  };
+
+  for (const line of body.split("\n")) {
+    if (BULLET.test(line)) {
+      flushText();
+      // ul이 자기 기호를 붙이므로 원문의 기호는 뗀다.
+      items.push(line.replace(BULLET, "").trim());
+      continue;
+    }
+
+    if (!line.trim()) {
+      flushList();
+      flushText();
+      continue;
+    }
+
+    flushList();
+    lines.push(line);
+  }
+
+  flushList();
+  flushText();
+
+  return blocks;
+}
